@@ -1,0 +1,27 @@
+{
+  "name": "institutional-ea-monorepo",
+  "version": "1.3.10",
+  "private": true,
+  "description": "Institutional EA Monorepo â€” Desktop Companion, Mobile App, and Shared Packages",
+  "workspaces": [
+    "companion",
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "test": "npm test --workspace=companion",
+    "test:desktop": "npm test --workspace=companion",
+    "test:packages": "npm test --workspace=@institutional-ea/data-contract --workspace=@institutional-ea/chart-core --workspace=@institutional-ea/cloud-contract --workspace=@institutional-ea/update-contract",
+    "test:download-policy": "node --experimental-strip-types --test scripts/tests/protected-download-policy.test.mjs",
+    "test:mobile": "npm test --workspace=@institutional-ea/mobile",
+    "test:android-release": "node --test scripts/tests/android-release-plugin.test.cjs && python -m unittest scripts.tests.test_android_release",
+    "test:all": "npm run test:desktop && npm run test:packages && npm run test:mobile && npm run test:download-policy",
+    "build:desktop": "npm run build --workspace=companion",
+    "build:web": "npm run build --workspace=@institutional-ea/web",
+    "verify:branding": "python scripts/verify-brand-assets.py",
+    "verify:branding:builds": "python scripts/verify-brand-assets.py --check-builds"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.0"
+  }
+}

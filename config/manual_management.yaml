@@ -1,0 +1,101 @@
+# ==============================================================================
+# INSTITUTIONAL_EA MANUAL TRADE GUARDIAN CONFIGURATION (MT5-OO1 Addendum v3)
+# Tags: [SAFETY], [VIDEO/KNOWLEDGE], [ASSUMPTION], [MT5-OO1 Addendum v3]
+# ==============================================================================
+
+# Master Enable Flag:
+# [SAFETY] Defaults to false (Opt-in initially). Must be explicitly set to true
+# to authorize automated management of manually executed MT5 positions.
+enabled: true
+auto_manage_manual_trades: true
+
+# Staged Rollout Guardian Mode (Addendum 2E-v3):
+# - OFF: Engine dormant.
+# - ALERT_ONLY: (Default) Read-only. Evaluates positions, calculates plans, alerts. Zero broker writes.
+# - SL_ONLY: Sets only missing SL; leaves TP to user discretion; trails stops.
+# - FULL: Sets missing SL and TP, trails stops, manages execution.
+guardian_mode: "FULL"
+
+# Legacy Mode Mapping (backward compatibility):
+mode: "FULL"
+
+# [SAFETY] Real Account Protection Barrier:
+# Even if mode is SL_ONLY or FULL, the engine will FORCE mode to ALERT_ONLY on any
+# REAL account unless this flag is explicitly set to true.
+allow_real_account_management: false
+
+# Detection & Polling cadence in seconds [ASSUMPTION]
+poll_interval_seconds: 2.0
+
+# Dynamic Grace Window (Addendum 2B-v3):
+# Quiet period in seconds before guardian acts; restarted on user modifications
+manual_grace_seconds: 0.0
+
+# External EAs to adopt (all other external magics are ALERT_ONLY by default) [Addendum 2A-v3]
+guardian_adopt_magics: []
+
+# Working Structure Timeframe & Noise Floor [Addendum 2C-v3]:
+manual_structure_tf: "M15"           # Anchor timeframe for swing structure + ATR
+manual_min_sl_atr: 0.5               # Minimum SL distance in ATR units (noise floor)
+manual_min_sl_spread_mult: 4.0       # Minimum SL distance in spread multiples (noise floor)
+manual_sl_atr_mult: 1.5              # Fallback ATR stop multiplier
+manual_min_rr: 1.5                   # Minimum reward-to-risk ratio (after spread)
+max_risk_pct: 2.0                    # Hard cap per trade monetary risk percent (max 2.0%)
+
+# Policy for Oversized Trades [Addendum 2C-v3.3]:
+# ALERT (default) | REDUCE_VOLUME | PLACE_AT_NOISE_FLOOR
+manual_oversize_policy: "PLACE_AT_NOISE_FLOOR"
+
+# Adverse / Underwater Position Policy [Addendum 2C-v3.5]:
+manual_underwater_timeout_minutes: 10.0
+# PROTECT_AT_NOISE_FLOOR (default) | CLOSE | LEAVE
+manual_underwater_policy: "PROTECT_AT_NOISE_FLOOR"
+
+# Pending Orders & Direction Lock Harmony [Addendum 2C-v3.6, 2D-v3]:
+manual_pending_policy: "SET_AT_PLACEMENT"   # SET_AT_PLACEMENT | SET_AT_FILL
+manual_close_if_unfavorable: false          # Never auto-close unfavorable manual trade by default
+manual_conflict_policy: "ALERT"             # ALERT on directional conflict; never block manual entry
+
+# Excluded Tickets and Symbols (/ignore command or static config) [Addendum 2B-v3.2]:
+ignored_tickets: []
+ignored_symbols: []
+
+# [SAFETY] User Manual Override Lockout:
+user_override_lockout_minutes: 30
+
+# Allowed symbols for manual management (empty list = allow all symbols in Market Watch)
+allowed_symbols: []
+
+# Protective Stop Loss & Take Profit Settings:
+auto_sl_enabled: true                # Automatically add SL when a manual trade has no SL
+auto_tp_enabled: true                # Automatically add TP when a manual trade has no TP
+tp_target_r: 2.0                     # Risk-to-reward ratio multiplier for calculated Take Profit
+preserve_user_sl_tp: true            # Never overwrite existing user-defined SL/TP
+
+# Break-Even Protection:
+break_even_enabled: true             # Enable automatic Break-Even progression
+break_even_activation_r: 1.0         # Move SL to BE once structure reaches +1.0R
+break_even_buffer_points: 10.0       # Buffer above/below entry to cover spread, swap and commission
+
+# Trailing Stop Loss:
+trailing_stop_enabled: true          # Enable intelligent trailing stop
+trailing_stop_activation_r: 1.5      # Begin trailing once position is >= +1.5R in profit
+trailing_method: "STRUCTURE"         # "STRUCTURE" (swing pivots), "ATR", or "FIXED"
+trailing_atr_multiplier: 1.5         # ATR trailing distance multiplier
+trailing_fixed_points: 200.0         # Fixed point trailing distance (if method=FIXED)
+
+# Automatic Strategy-Based Exit:
+auto_exit_enabled: true              # Close manual trade if strategy market structure reversal is confirmed
+
+# Risk Limits & Safety Controls:
+adopt_existing_on_startup: true      # Automatically adopt open manual trades upon bot boot
+max_manual_positions: 5              # Max concurrent manual positions under management
+max_risk_per_trade_percent: 2.0      # Maximum permitted risk percentage per manual position
+max_addons_per_position: 1           # [SAFETY] Max 1 continuation scale-in per position (FULL mode only)
+min_addon_rr_in_profit: 1.0          # [SAFETY] Position must be >= +1.0R with SL secured at BE before add-on
+
+# Telegram & Alert Notifications:
+notify_telegram: true                # Dispatch event alerts to Telegram remote control
+
+# Emergency kill switch flag (can also be triggered by creating state/PAUSE)
+pause_all: false

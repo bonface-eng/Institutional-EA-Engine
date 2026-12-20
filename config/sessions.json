@@ -1,0 +1,213 @@
+{
+  "enabled": false,
+  "active_profile": "ist_reference",
+  "require_verified_broker_offset": true,
+  "broker_utc_offset_hours": 2,
+  "profiles": {
+    "ist_reference": {
+      "description": "Static UTC reference profile from IST hours (UTC+5:30)",
+      "asia": {
+        "start_utc": "00:00",
+        "end_utc": "09:00",
+        "ist_reference": "05:30-14:30 IST",
+        "volatility": "LOW_RANGE",
+        "risk_multiplier": 0.5
+      },
+      "london": {
+        "start_utc": "06:00",
+        "end_utc": "12:00",
+        "ist_reference": "11:30-17:30 IST",
+        "volatility": "HIGH",
+        "risk_multiplier": 1.0
+      },
+      "new_york": {
+        "start_utc": "12:30",
+        "end_utc": "17:30",
+        "ist_reference": "18:00-23:00 IST",
+        "volatility": "HIGH",
+        "risk_multiplier": 1.0
+      },
+      "best_window": {
+        "start_utc": "12:30",
+        "end_utc": "17:30",
+        "ist_reference": "18:00-23:00 IST",
+        "volatility": "HIGHEST",
+        "risk_multiplier": 1.0
+      },
+      "london_ny_overlap": {
+        "start_utc": "12:30",
+        "end_utc": "16:00",
+        "volatility": "HIGHEST",
+        "risk_multiplier": 1.0
+      }
+    },
+    "market_local_dst": {
+      "description": "Dynamic local market hours using zoneinfo (Europe/London, America/New_York)",
+      "asia": {
+        "timezone": "Asia/Tokyo",
+        "local_start": "09:00",
+        "local_end": "18:00",
+        "fallback_utc_start": "00:00",
+        "fallback_utc_end": "09:00",
+        "volatility": "LOW_RANGE",
+        "risk_multiplier": 0.5
+      },
+      "london": {
+        "timezone": "Europe/London",
+        "local_start": "08:00",
+        "local_end": "16:30",
+        "fallback_utc_start": "07:00",
+        "fallback_utc_end": "15:30",
+        "volatility": "HIGH",
+        "risk_multiplier": 1.0
+      },
+      "new_york": {
+        "timezone": "America/New_York",
+        "local_start": "08:00",
+        "local_end": "17:00",
+        "cash_open": "09:30",
+        "fallback_utc_start": "12:00",
+        "fallback_utc_end": "21:00",
+        "volatility": "HIGH",
+        "risk_multiplier": 1.0
+      },
+      "best_window": {
+        "use_overlap": true,
+        "description": "Real London/NY overlap representing deepest liquidity",
+        "volatility": "HIGHEST",
+        "risk_multiplier": 1.0
+      }
+    }
+  },
+  "transitions": {
+    "rollover_blackout": {
+      "enabled": true,
+      "start_utc": "21:55",
+      "end_utc": "22:15"
+    },
+    "monday_open_skip_minutes": 30,
+    "friday_cutoff_utc": "20:00",
+    "handover_cooldown_minutes": 15,
+    "late_session_no_entry_minutes": 20,
+    "cash_open_blackout": {
+      "enabled": true,
+      "minutes_before": 30,
+      "minutes_after": 30
+    }
+  },
+  "asian_session": {
+    "enabled": true,
+    "start_utc": "00:00",
+    "end_utc": "08:00"
+  },
+  "london_session": {
+    "enabled": true,
+    "start_utc": "08:00",
+    "end_utc": "16:00",
+    "kill_zone_start_utc": "07:00",
+    "kill_zone_end_utc": "10:30"
+  },
+  "new_york_session": {
+    "enabled": true,
+    "start_utc": "13:00",
+    "end_utc": "21:00",
+    "kill_zone_start_utc": "13:00",
+    "kill_zone_end_utc": "16:00"
+  },
+  "london_ny_overlap": {
+    "enabled": true,
+    "start_utc": "13:00",
+    "end_utc": "16:00"
+  },
+  "ict_ny_windows": {
+    "timezone": "America/New_York",
+    "silver_bullet_london": {
+      "enabled": true,
+      "start_ny": "03:00",
+      "end_ny": "04:00",
+      "context": "SILVER_BULLET",
+      "source_video": "keepssy_fx-20261126-0001"
+    },
+    "silver_bullet_ny_am": {
+      "enabled": true,
+      "start_ny": "10:00",
+      "end_ny": "11:00",
+      "context": "SILVER_BULLET",
+      "source_video": "keepssy_fx-20261126-0001"
+    },
+    "silver_bullet_ny_pm": {
+      "enabled": true,
+      "start_ny": "14:00",
+      "end_ny": "15:00",
+      "context": "SILVER_BULLET",
+      "source_video": "keepssy_fx-20261126-0001"
+    },
+    "ny_killzone": {
+      "enabled": true,
+      "start_ny": "07:00",
+      "end_ny": "10:00",
+      "context": "NY_KILLZONE",
+      "source_video": "keepssy_fx-20261126-0007"
+    },
+    "ny_macro_1": {
+      "enabled": true,
+      "start_ny": "09:50",
+      "end_ny": "10:10",
+      "context": "NY_MACRO",
+      "source_video": "keepssy_fx-20261126-0010"
+    },
+    "ny_macro_2": {
+      "enabled": true,
+      "start_ny": "10:50",
+      "end_ny": "11:10",
+      "context": "NY_MACRO",
+      "source_video": "keepssy_fx-20261126-0010"
+    },
+    "cbdr": {
+      "enabled": true,
+      "start_ny": "14:00",
+      "end_ny": "20:00",
+      "context": "CBDR",
+      "source_video": "keepssy_fx-0001_1"
+    },
+    "asian_range": {
+      "enabled": true,
+      "start_ny": "20:00",
+      "end_ny": "00:00",
+      "context": "ASIAN_RANGE",
+      "source_video": "keepssy_fx-0006_1"
+    },
+    "london_killzone": {
+      "enabled": true,
+      "start_ny": "02:00",
+      "end_ny": "05:00",
+      "context": "LONDON_KILLZONE",
+      "source_video": "keepssy_fx-0003_1, keepssy_fx-0006_1"
+    },
+    "daily_rollover_gap": {
+      "enabled": true,
+      "start_ny": "17:00",
+      "end_ny": "18:00",
+      "context": "NDOG_GAP",
+      "source_video": "keepssy_fx-0007_1"
+    },
+    "week_open_gap": {
+      "enabled": true,
+      "friday_close_ny": "17:00",
+      "sunday_open_ny": "18:00",
+      "context": "NWOG_GAP",
+      "source_video": "keepssy_fx-0008_1"
+    },
+    "weekly_profile_window": {
+      "enabled": true,
+      "weekdays_ny": [
+        0,
+        1,
+        2
+      ],
+      "context": "WEEKLY_PROFILE",
+      "source_video": "keepssy_fx-0009_1"
+    }
+  },
+  "filter_spread_max_pips": 3.0
+}

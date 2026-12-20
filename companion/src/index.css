@@ -1,0 +1,607 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root,
+.dark,
+[data-theme="dark"] {
+  /* =========================================================================
+     Institutional EA Companion — BM Forex Hub Dark Theme Tokens
+     Near-black canvas (~#0A0A0C), stepped cards (~#101114 to #121317),
+     1px subtle border (~rgba(255,255,255,0.06)), vivid blue accent (#3B82F6),
+     profit green (#22C55E), loss/drawdown red (#EF4444).
+  ========================================================================= */
+
+  /* Core Backgrounds & Surfaces */
+  --iea-bg-canvas: #0A0A0C;
+  --iea-bg-titlebar: #0A0A0C;
+  --iea-surface-panel: #0A0A0C;
+  --iea-surface-panel-grad: none;
+  --iea-surface-card: #111216;
+  --iea-surface-card-alt: #121317;
+  --iea-surface-inset: #0D0E11;
+  --iea-surface-elevated: #16181D;
+  --iea-surface-active: #1D2026;
+  --iea-card-shadow: none;
+  --iea-hover-bg: rgba(255, 255, 255, 0.04);
+
+  /* Table Surfaces */
+  --iea-table-header: #0E1014;
+  --iea-table-row-hover: #16181D;
+  --iea-table-row-stripe: rgba(255, 255, 255, 0.015);
+
+  /* Borders & Dividers */
+  --iea-border-subtle: rgba(255, 255, 255, 0.06);
+  --iea-border-default: rgba(255, 255, 255, 0.09);
+  --iea-border-strong: rgba(255, 255, 255, 0.14);
+  --iea-border-divider: rgba(255, 255, 255, 0.06);
+
+  /* Sidebar Surface Tokens (Docked Full-Height, Border-Right) */
+  --iea-sidebar-bg: #0D0E12;
+  --iea-sidebar-rail-bg: #0D0E12;
+  --iea-sidebar-border: rgba(255, 255, 255, 0.06);
+  --iea-sidebar-active: rgba(59, 130, 246, 0.14);
+  --iea-sidebar-rail-active: rgba(59, 130, 246, 0.16);
+  --iea-sidebar-text: #8E95A5;
+  --iea-sidebar-text-active: #3B82F6;
+  --iea-sidebar-tree: rgba(255, 255, 255, 0.08);
+  --iea-sidebar-logo-bg: #3B82F6;
+  --iea-badge-mint-bg: rgba(59, 130, 246, 0.16);
+  --iea-badge-mint-text: #60A5FA;
+  --iea-badge-peach-bg: rgba(239, 68, 68, 0.16);
+  --iea-badge-peach-text: #F87171;
+
+  /* Typography Hierarchy */
+  --iea-text-primary: #F3F4F6;
+  --iea-text-secondary: #9CA3AF;
+  --iea-text-muted: #6B7280;
+  --iea-text-dim: #4B5563;
+
+  /* Vivid Blue Primary Accent */
+  --iea-accent-primary: #3B82F6;
+  --iea-accent-primary-hover: #2563EB;
+  --iea-accent-primary-soft: rgba(59, 130, 246, 0.14);
+  --iea-accent-primary-border: rgba(59, 130, 246, 0.32);
+  --iea-accent-on-primary: #FFFFFF;
+
+  /* Semantic Meaning Palette */
+  --iea-profit: #22C55E;
+  --iea-profit-solid: #22C55E;
+  --iea-profit-soft: rgba(34, 197, 94, 0.14);
+  --iea-profit-border: rgba(34, 197, 94, 0.28);
+
+  --iea-danger: #EF4444;
+  --iea-danger-solid: #EF4444;
+  --iea-danger-soft: rgba(239, 68, 68, 0.14);
+  --iea-danger-border: rgba(239, 68, 68, 0.28);
+
+  --iea-warning: #F59E0B;
+  --iea-warning-soft: rgba(245, 158, 11, 0.14);
+  --iea-warning-border: rgba(245, 158, 11, 0.28);
+
+  --iea-info: #3B82F6;
+  --iea-info-soft: rgba(59, 130, 246, 0.14);
+  --iea-info-border: rgba(59, 130, 246, 0.28);
+
+  /* Chart & Tooltip Tokens */
+  --iea-chart-bg: #0D0E11;
+  --iea-chart-toolbar-bg: #111216;
+  --iea-chart-grid: rgba(255, 255, 255, 0.05);
+  --iea-chart-text: #9CA3AF;
+  --iea-chart-axis-border: rgba(255, 255, 255, 0.08);
+  --iea-chart-crosshair: #64748B;
+  --iea-chart-crosshair-label-bg: #1D2026;
+  --iea-tooltip-bg: #16181D;
+  --iea-tooltip-border: rgba(255, 255, 255, 0.12);
+  --iea-tooltip-text: #F3F4F6;
+
+  /* Radii & Spacing */
+  --iea-radius-panel: 0px;
+  --iea-radius-sidebar: 0px;
+  --iea-radius-card: 18px;
+  --iea-radius-nav: 12px;
+  --iea-radius-btn: 10px;
+  --iea-radius-pill: 9999px;
+  --iea-page-padding: 24px;
+  --iea-card-gap: 18px;
+
+  /* Legacy Variable Mapping (unified for modals & shared components) */
+  --institutional-ea-bg: #0A0A0C;
+  --institutional-ea-card: #111216;
+  --institutional-ea-surface: #111216;
+  --institutional-ea-surface-secondary: #121317;
+  --institutional-ea-surface-tertiary: #16181D;
+  --institutional-ea-surface-hover: #1D2026;
+  --institutional-ea-border: rgba(255, 255, 255, 0.09);
+  --institutional-ea-border-subtle: rgba(255, 255, 255, 0.06);
+  --institutional-ea-border-strong: rgba(255, 255, 255, 0.14);
+  --institutional-ea-text: #F3F4F6;
+  --institutional-ea-text-secondary: #9CA3AF;
+  --institutional-ea-text-muted: #6B7280;
+  --institutional-ea-primary: #3B82F6;
+  --institutional-ea-primary-hover: #2563EB;
+  --institutional-ea-primary-active: #1D4ED8;
+  --institutional-ea-primary-soft: rgba(59, 130, 246, 0.14);
+  --institutional-ea-profit: #22C55E;
+  --institutional-ea-profit-soft: rgba(34, 197, 94, 0.14);
+  --institutional-ea-loss: #EF4444;
+  --institutional-ea-loss-soft: rgba(239, 68, 68, 0.14);
+  --institutional-ea-error: #EF4444;
+  --institutional-ea-error-soft: rgba(239, 68, 68, 0.14);
+  --institutional-ea-warning: #F59E0B;
+  --institutional-ea-warning-soft: rgba(245, 158, 11, 0.14);
+  --institutional-ea-info: #3B82F6;
+  --institutional-ea-info-soft: rgba(59, 130, 246, 0.14);
+
+  /* Scrollbars & Modal Backdrop */
+  --scrollbar-track: transparent;
+  --scrollbar-thumb: rgba(255, 255, 255, 0.12);
+  --scrollbar-thumb-hover: rgba(255, 255, 255, 0.24);
+  --overlay-bg: rgba(5, 6, 8, 0.80);
+}
+
+.light,
+[data-theme="light"] {
+  /* =========================================================================
+     Institutional EA Companion — Light Theme Override
+     Soft off-white background (~#F5F6F8), white cards (#FFFFFF) with subtle
+     border and light shadow, dark text (#0F172A), same blue accent (#3B82F6).
+  ========================================================================= */
+
+  /* Core Backgrounds & Surfaces */
+  --iea-bg-canvas: #F5F6F8;
+  --iea-bg-titlebar: #FFFFFF;
+  --iea-surface-panel: #F5F6F8;
+  --iea-surface-panel-grad: none;
+  --iea-surface-card: #FFFFFF;
+  --iea-surface-card-alt: #F8FAFC;
+  --iea-surface-inset: #F1F5F9;
+  --iea-surface-elevated: #F1F5F9;
+  --iea-surface-active: #E2E8F0;
+  --iea-card-shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+  --iea-hover-bg: rgba(15, 23, 42, 0.04);
+
+  /* Table Surfaces */
+  --iea-table-header: #F8FAFC;
+  --iea-table-row-hover: #F1F5F9;
+  --iea-table-row-stripe: rgba(15, 23, 42, 0.02);
+
+  /* Borders & Dividers */
+  --iea-border-subtle: rgba(15, 23, 42, 0.08);
+  --iea-border-default: rgba(15, 23, 42, 0.12);
+  --iea-border-strong: rgba(15, 23, 42, 0.20);
+  --iea-border-divider: rgba(15, 23, 42, 0.08);
+
+  /* Sidebar Surface Tokens */
+  --iea-sidebar-bg: #FFFFFF;
+  --iea-sidebar-rail-bg: #FFFFFF;
+  --iea-sidebar-border: rgba(15, 23, 42, 0.08);
+  --iea-sidebar-active: rgba(59, 130, 246, 0.11);
+  --iea-sidebar-rail-active: rgba(59, 130, 246, 0.13);
+  --iea-sidebar-text: #475569;
+  --iea-sidebar-text-active: #2563EB;
+  --iea-sidebar-tree: rgba(15, 23, 42, 0.10);
+  --iea-sidebar-logo-bg: #3B82F6;
+  --iea-badge-mint-bg: rgba(59, 130, 246, 0.12);
+  --iea-badge-mint-text: #2563EB;
+  --iea-badge-peach-bg: rgba(220, 38, 38, 0.12);
+  --iea-badge-peach-text: #DC2626;
+
+  /* Typography Hierarchy (WCAG AA compliant on white & #F5F6F8) */
+  --iea-text-primary: #0F172A;
+  --iea-text-secondary: #475569;
+  --iea-text-muted: #64748B;
+  --iea-text-dim: #94A3B8;
+
+  /* Vivid Blue Primary Accent */
+  --iea-accent-primary: #3B82F6;
+  --iea-accent-primary-hover: #2563EB;
+  --iea-accent-primary-soft: rgba(59, 130, 246, 0.10);
+  --iea-accent-primary-border: rgba(59, 130, 246, 0.28);
+  --iea-accent-on-primary: #FFFFFF;
+
+  /* Semantic Meaning Palette (WCAG AA contrast on white) */
+  --iea-profit: #16A34A;
+  --iea-profit-solid: #16A34A;
+  --iea-profit-soft: rgba(22, 163, 74, 0.11);
+  --iea-profit-border: rgba(22, 163, 74, 0.28);
+
+  --iea-danger: #DC2626;
+  --iea-danger-solid: #DC2626;
+  --iea-danger-soft: rgba(220, 38, 38, 0.10);
+  --iea-danger-border: rgba(220, 38, 38, 0.26);
+
+  --iea-warning: #D97706;
+  --iea-warning-soft: rgba(217, 119, 6, 0.11);
+  --iea-warning-border: rgba(217, 119, 6, 0.28);
+
+  --iea-info: #2563EB;
+  --iea-info-soft: rgba(37, 99, 235, 0.10);
+  --iea-info-border: rgba(37, 99, 235, 0.26);
+
+  /* Chart & Tooltip Tokens */
+  --iea-chart-bg: #FFFFFF;
+  --iea-chart-toolbar-bg: #F8FAFC;
+  --iea-chart-grid: rgba(226, 232, 240, 0.65);
+  --iea-chart-text: #4B5563;
+  --iea-chart-axis-border: #E5E7EB;
+  --iea-chart-crosshair: #787B86;
+  --iea-chart-crosshair-label-bg: #374151;
+  --iea-tooltip-bg: #FFFFFF;
+  --iea-tooltip-border: rgba(15, 23, 42, 0.12);
+  --iea-tooltip-text: #0F172A;
+
+  /* Legacy Variable Mapping (unified for modals & shared components) */
+  --institutional-ea-bg: #F5F6F8;
+  --institutional-ea-card: #FFFFFF;
+  --institutional-ea-surface: #F8FAFC;
+  --institutional-ea-surface-secondary: #F1F5F9;
+  --institutional-ea-surface-tertiary: #E2E8F0;
+  --institutional-ea-surface-hover: #E2E8F0;
+  --institutional-ea-border: rgba(15, 23, 42, 0.12);
+  --institutional-ea-border-subtle: rgba(15, 23, 42, 0.08);
+  --institutional-ea-border-strong: rgba(15, 23, 42, 0.20);
+  --institutional-ea-text: #0F172A;
+  --institutional-ea-text-secondary: #475569;
+  --institutional-ea-text-muted: #64748B;
+  --institutional-ea-primary: #3B82F6;
+  --institutional-ea-primary-hover: #2563EB;
+  --institutional-ea-primary-active: #1D4ED8;
+  --institutional-ea-primary-soft: rgba(59, 130, 246, 0.10);
+  --institutional-ea-profit: #16A34A;
+  --institutional-ea-profit-soft: rgba(22, 163, 74, 0.11);
+  --institutional-ea-loss: #DC2626;
+  --institutional-ea-loss-soft: rgba(220, 38, 38, 0.10);
+  --institutional-ea-error: #DC2626;
+  --institutional-ea-error-soft: rgba(220, 38, 38, 0.10);
+  --institutional-ea-warning: #D97706;
+  --institutional-ea-warning-soft: rgba(217, 119, 6, 0.11);
+  --institutional-ea-info: #2563EB;
+  --institutional-ea-info-soft: rgba(37, 99, 235, 0.10);
+
+  /* Scrollbars & Modal Backdrop */
+  --scrollbar-track: transparent;
+  --scrollbar-thumb: rgba(15, 23, 42, 0.16);
+  --scrollbar-thumb-hover: rgba(15, 23, 42, 0.28);
+  --overlay-bg: rgba(15, 23, 42, 0.45);
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--iea-bg-canvas);
+    color: var(--iea-text-primary);
+    font-family: "Plus Jakarta Sans Variable", "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    letter-spacing: -0.012em;
+  }
+
+  code,
+  pre,
+  .font-mono,
+  .tabular-nums {
+    font-family: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--iea-accent-primary);
+    outline-offset: 2px;
+  }
+}
+
+/* ============================================================================
+   Live Trading Chart Container (Theme-Aware Dark / Light Surface)
+============================================================================ */
+[aria-label^="Live Trading Chart"] {
+  color: var(--iea-text-primary);
+  letter-spacing: -0.015em;
+  font-family: "Plus Jakarta Sans Variable", "Plus Jakarta Sans", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+.iea-glass-card[aria-label^="Live Trading Chart"] {
+  background-color: var(--iea-surface-card);
+  border: 1px solid var(--iea-border-subtle);
+  border-radius: 18px;
+  box-shadow: var(--iea-card-shadow);
+}
+
+/* ============================================================================
+   BM Forex Hub App Shell, Cards, Badges & Controls (No heavy shadows or blur)
+============================================================================ */
+.iea-shell-bg {
+  background-color: var(--iea-bg-canvas);
+}
+
+.iea-main-panel {
+  background-color: var(--iea-bg-canvas);
+}
+
+.iea-card {
+  background-color: var(--iea-surface-card);
+  border: 1px solid var(--iea-border-subtle);
+  border-radius: var(--iea-radius-card);
+  box-shadow: var(--iea-card-shadow);
+  transition:
+    border-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.iea-card:hover {
+  border-color: var(--iea-border-default);
+}
+
+.iea-inset {
+  background-color: var(--iea-surface-inset);
+  border: 1px solid var(--iea-border-subtle);
+  border-radius: 12px;
+}
+
+.iea-label-caps {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--iea-text-muted);
+}
+
+.iea-header-icon-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--iea-radius-btn);
+  background-color: var(--iea-surface-card);
+  border: 1px solid var(--iea-border-subtle);
+  color: var(--iea-text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease,
+    color 160ms ease;
+}
+
+.iea-header-icon-btn:hover {
+  background-color: var(--iea-surface-elevated);
+  border-color: var(--iea-border-default);
+  color: var(--iea-text-primary);
+}
+
+.iea-pill-control {
+  background-color: var(--iea-surface-elevated);
+  border: 1px solid var(--iea-border-subtle);
+  border-radius: var(--iea-radius-pill);
+  color: var(--iea-text-primary);
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease,
+    color 160ms ease;
+}
+
+.iea-pill-control:hover {
+  background-color: var(--iea-surface-active);
+  border-color: var(--iea-border-default);
+}
+
+.iea-btn-primary {
+  background-color: var(--iea-accent-primary);
+  color: var(--iea-accent-on-primary);
+  border: 1px solid transparent;
+  border-radius: var(--iea-radius-pill);
+  font-weight: 600;
+  transition:
+    background-color 160ms ease,
+    opacity 160ms ease;
+}
+
+.iea-btn-primary:hover {
+  background-color: var(--iea-accent-primary-hover);
+}
+
+.iea-btn-neutral {
+  background-color: var(--iea-surface-elevated);
+  color: var(--iea-text-primary);
+  border: 1px solid var(--iea-border-default);
+  border-radius: var(--iea-radius-pill);
+  font-weight: 500;
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease;
+}
+
+.iea-btn-neutral:hover {
+  background-color: var(--iea-surface-active);
+  border-color: var(--iea-border-strong);
+}
+
+.iea-input {
+  background-color: var(--iea-surface-inset);
+  color: var(--iea-text-primary);
+  border: 1px solid var(--iea-border-default);
+  border-radius: 12px;
+  transition: border-color 160ms ease, background-color 160ms ease;
+}
+
+.iea-input::placeholder {
+  color: var(--iea-text-muted);
+}
+
+.iea-input:focus {
+  outline: none;
+  border-color: var(--iea-accent-primary);
+}
+
+/* ============================================================================
+   Docked Full-Height Overlay Sidebar (Border-Right, ~200ms Transitions)
+============================================================================ */
+.iea-sidebar-rail {
+  background-color: var(--iea-sidebar-rail-bg);
+  border-right: 1px solid var(--iea-sidebar-border);
+  border-radius: 0;
+  transition:
+    width 200ms cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 200ms ease,
+    border-color 200ms ease;
+  will-change: width;
+}
+
+.iea-sidebar-rail[data-expanded="true"] {
+  background-color: var(--iea-sidebar-bg);
+  border-right-color: var(--iea-border-default);
+}
+
+.iea-sidebar-label {
+  transition:
+    opacity 150ms ease 55ms,
+    transform 150ms ease 55ms;
+}
+
+.iea-sidebar-rail[data-expanded="false"] .iea-sidebar-label {
+  opacity: 0;
+  transform: translateX(-6px);
+  transition:
+    opacity 90ms ease 0ms,
+    transform 90ms ease 0ms;
+  pointer-events: none;
+}
+
+.iea-sidebar-rail[data-expanded="true"] .iea-sidebar-label {
+  opacity: 1;
+  transform: translateX(0);
+}
+
+/* Tree connector for collapsible sidebar group children */
+.iea-tree-children {
+  position: relative;
+  padding-left: 24px;
+}
+
+.iea-tree-children::before {
+  content: "";
+  position: absolute;
+  left: 16px;
+  top: 0;
+  bottom: 18px;
+  width: 1px;
+  background-color: var(--iea-sidebar-tree);
+  border-radius: 9999px;
+}
+
+.iea-tree-child-row {
+  position: relative;
+}
+
+.iea-tree-child-row::before {
+  content: "";
+  position: absolute;
+  left: -8px;
+  top: 50%;
+  width: 8px;
+  height: 10px;
+  margin-top: -10px;
+  border-left: 1px solid var(--iea-sidebar-tree);
+  border-bottom: 1px solid var(--iea-sidebar-tree);
+  border-bottom-left-radius: 5px;
+  pointer-events: none;
+}
+
+/* ============================================================================
+   Segmented Tab & Data Table
+============================================================================ */
+.iea-tab-button {
+  position: relative;
+  padding-bottom: 0.5rem;
+  color: var(--iea-text-muted);
+  font-weight: 500;
+  transition: color 160ms ease;
+}
+
+.iea-tab-button:hover {
+  color: var(--iea-text-primary);
+}
+
+.iea-tab-button[data-active="true"] {
+  color: var(--iea-accent-primary);
+  font-weight: 600;
+}
+
+.iea-tab-button[data-active="true"]::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  border-radius: 9999px;
+  background: var(--iea-accent-primary);
+}
+
+.iea-table thead tr {
+  background: var(--iea-table-header);
+  border-bottom: 1px solid var(--iea-border-divider);
+}
+
+.iea-table th {
+  color: var(--iea-text-muted);
+  font-weight: 600;
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.iea-table tbody tr {
+  border-bottom: 1px solid var(--iea-border-divider);
+  transition: background-color 150ms ease;
+}
+
+.iea-table tbody tr:nth-child(even) {
+  background: var(--iea-table-row-stripe);
+}
+
+.iea-table tbody tr:hover {
+  background: var(--iea-table-row-hover);
+}
+
+/* Reduced Motion Accessibility */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Electron Native Window Titlebar Drag Regions */
+.iea-drag-region {
+  -webkit-app-region: drag;
+  app-region: drag;
+}
+
+.iea-no-drag {
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+}
+
+/* Slim Dark Rounded Scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--scrollbar-track);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--scrollbar-thumb);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--scrollbar-thumb-hover);
+}
