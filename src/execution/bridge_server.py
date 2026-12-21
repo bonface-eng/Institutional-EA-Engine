@@ -271,11 +271,14 @@ class PersistentBridgeServer:
             magic = self._symbol_to_magic.get(symbol)
             if magic is not None:
                 return self._clients.get(magic)
-            # Fuzzy match without trailing suffix if needed
-            for s, m in self._symbol_to_magic.items():
-                if s.startswith(symbol) or symbol.startswith(s):
-                    return self._clients.get(m)
-            return None
+            # Broker suffix aliases are accepted only when they resolve uniquely.
+            candidates = [
+                self._clients.get(m)
+                for s, m in self._symbol_to_magic.items()
+                if s.startswith(symbol) or symbol.startswith(s)
+            ]
+            candidates = [c for c in candidates if c is not None and c.status == "ACTIVE"]
+            return candidates[0] if len(candidates) == 1 else None
 
     def get_connection_by_magic(self, magic: int) -> Optional[EAConnection]:
         with self._clients_lock:
@@ -687,10 +690,12 @@ class PersistentBridgeServer:
 
         if target_symbol:
             target_client = self.get_connection_by_symbol(str(target_symbol))
+            if target_client is None:
+                return {"status":"ERROR","code":"EA_ROUTE_NOT_FOUND","message":f"No unique active EA route for symbol={target_symbol}."}
         if target_magic is not None:
             magic_client = self.get_connection_by_magic(int(target_magic))
-            if target_client is not None and magic_client is not target_client:
-                return {"status":"ERROR","code":"AMBIGUOUS_EA_ROUTE","message":"Symbol and magic resolve to different EA connections."}
+            if target_symbol and magic_client is not target_client:
+                return {"status":"ERROR","code":"AMBIGUOUS_EA_ROUTE","message":"Symbol and magic do not resolve to the same EA connection."}
             target_client = target_client or magic_client
 
         if not target_symbol and target_magic is None:
@@ -777,8 +782,9 @@ class PersistentBridgeServer:
         clients = [c for c in self.get_connected_clients() if c.status == "ACTIVE"]
         if not clients:
             return {
-                "status": "SUCCESS",
-                "message": "Command recorded (No active EA connections)",
+                "status": "ERROR",
+                "code": "NO_ACTIVE_EA_CONNECTION",
+                "message": "No active EA connections; command was not delivered.",
                 "results": {}
             }
 
@@ -812,8 +818,10 @@ class PersistentBridgeServer:
                 except Exception as e:
                     pass
 
+        all_delivered = bool(results) and all(v.get("status") == "SUCCESS" for v in results.values())
         return {
-            "status": "SUCCESS",
+            "status": "SUCCESS" if all_delivered else "ERROR",
+            "code": None if all_delivered else "BROADCAST_PARTIAL_OR_FAILED",
             "action": payload.get("action"),
             "broadcast_count": len(results),
             "results": results

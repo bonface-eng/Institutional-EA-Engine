@@ -285,6 +285,35 @@ class TestMultiConnectionBridge(unittest.TestCase):
             second.disconnect()
             time.sleep(0.3)
 
+    def test_05_unknown_symbol_never_falls_back_to_another_chart(self):
+        """Unknown symbol requests must not be routed to the first connected EA."""
+        ea = SimulatedEA("127.0.0.1", self.ea_port, "XAUUSD.m", magic=881003)
+        try:
+            self.assertTrue(ea.connect())
+            time.sleep(0.35)
+            response = self.server.forward_request_to_ea({"action":"RATES","symbol":"BTCUSD.m"})
+            self.assertEqual(response.get("status"), "ERROR")
+            self.assertEqual(response.get("code"), "EA_ROUTE_NOT_FOUND")
+        finally:
+            ea.disconnect()
+            time.sleep(0.25)
+
+    def test_06_ambiguous_account_level_request_is_rejected(self):
+        """No-symbol requests are rejected when multiple chart EAs are connected."""
+        ea1 = SimulatedEA("127.0.0.1", self.ea_port, "XAUUSD.m", magic=881004)
+        ea2 = SimulatedEA("127.0.0.1", self.ea_port, "BTCUSD.m", magic=881005)
+        try:
+            self.assertTrue(ea1.connect())
+            self.assertTrue(ea2.connect())
+            time.sleep(0.4)
+            response = self.server.forward_request_to_ea({"action":"ACCOUNT"})
+            self.assertEqual(response.get("status"), "ERROR")
+            self.assertEqual(response.get("code"), "AMBIGUOUS_EA_ROUTE")
+        finally:
+            ea1.disconnect()
+            ea2.disconnect()
+            time.sleep(0.25)
+
 
 if __name__ == "__main__":
     unittest.main()

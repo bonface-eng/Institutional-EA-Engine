@@ -183,6 +183,8 @@ def main():
     bridge_host = os.getenv("BRIDGE_HOST", "127.0.0.1")
     expected_login = os.getenv("IEA_ACCOUNT_LOGIN")
     expected_server = os.getenv("IEA_BROKER_SERVER", "").strip()
+    if not expected_login or not expected_server:
+        raise RuntimeError("IEA_ACCOUNT_LOGIN and IEA_BROKER_SERVER are required for account-isolated bridge startup.")
     if not bridge_host.startswith("127.") and bridge_host != "::1":
         raise RuntimeError("EA bridge listener must bind to loopback only; public/network binds are prohibited.")
     check_only = "--check-only" in sys.argv
