@@ -122,6 +122,8 @@ class PersistentBridgeServer:
         expected_account_login: Optional[int] = None,
         expected_broker_server: Optional[str] = None
     ):
+        if ea_host != "127.0.0.1" or ipc_host != "127.0.0.1":
+            raise ValueError("EA and IPC bridge listeners must bind exclusively to 127.0.0.1.")
         self.ea_host = ea_host
         self.ea_port = ea_port
         self.ipc_host = ipc_host

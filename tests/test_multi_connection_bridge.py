@@ -368,6 +368,12 @@ class UbuntuBridgeOnlyTests(unittest.TestCase):
         with patch.dict(os.environ, {"IEA_BRIDGE_ONLY": "true"}):
             self.assertFalse(LiveMT5Broker(None)._ensure_direct_mt5())
 
+    def test_bridge_refuses_non_loopback_listener_addresses(self):
+        with self.assertRaises(ValueError):
+            PersistentBridgeServer(ea_host="0.0.0.0")
+        with self.assertRaises(ValueError):
+            PersistentBridgeServer(ipc_host="0.0.0.0")
+
 
 if __name__ == "__main__":
     unittest.main()
