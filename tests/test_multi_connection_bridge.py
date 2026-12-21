@@ -117,6 +117,18 @@ class SimulatedEA:
                 self.sock.sendall((json.dumps(resp) + "\n").encode("utf-8"))
             except Exception:
                 pass
+        elif action == "ACCOUNT":
+            resp = {
+                "status": "SUCCESS",
+                "request_id": req_id,
+                "symbol": self.symbol,
+                "magic": self.magic,
+                "data": {"login": self.account, "server": self.broker_server}
+            }
+            try:
+                self.sock.sendall((json.dumps(resp) + "\n").encode("utf-8"))
+            except Exception:
+                pass
         elif action == "RATES":
             resp = {
                 "status": "SUCCESS",
@@ -306,7 +318,7 @@ class TestMultiConnectionBridge(unittest.TestCase):
             self.assertTrue(ea1.connect())
             self.assertTrue(ea2.connect())
             time.sleep(0.4)
-            response = self.server.forward_request_to_ea({"action":"ACCOUNT"})
+            response = self.server.forward_request_to_ea({"action":"RATES"})
             self.assertEqual(response.get("status"), "ERROR")
             self.assertEqual(response.get("code"), "AMBIGUOUS_EA_ROUTE")
         finally:
