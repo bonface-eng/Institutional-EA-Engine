@@ -20,12 +20,13 @@ from src.execution.bridge_server import PersistentBridgeServer
 
 
 class SimulatedEA:
-    def __init__(self, host: str, port: int, symbol: str, magic: int, account: int = 1200057798):
+    def __init__(self, host: str, port: int, symbol: str, magic: int, account: int = 1200057798, broker_server: str = "TestBroker-Demo"):
         self.host = host
         self.port = port
         self.symbol = symbol
         self.magic = magic
         self.account = account
+        self.broker_server = broker_server
         self.sock: Optional[socket.socket] = None
         self.is_running = False
         self.received_messages = []
@@ -44,6 +45,7 @@ class SimulatedEA:
                 "version": "3.10",
                 "symbol": self.symbol,
                 "account": self.account,
+                "broker_server": self.broker_server,
                 "magic": self.magic,
                 "broker_utc_offset": 7200
             }
@@ -263,6 +265,24 @@ class TestMultiConnectionBridge(unittest.TestCase):
         finally:
             ea1.disconnect()
             ea2.disconnect()
+            time.sleep(0.3)
+
+    def test_04_cross_account_connection_is_rejected(self):
+        """A bridge process must never accept a second MT5 account identity."""
+        first = SimulatedEA("127.0.0.1", self.ea_port, "XAUUSD", magic=881001, account=1200057798, broker_server="TestBroker-Demo")
+        second = SimulatedEA("127.0.0.1", self.ea_port, "BTCUSD", magic=881002, account=99887766, broker_server="OtherBroker-Demo")
+        try:
+            self.assertTrue(first.connect())
+            time.sleep(0.35)
+            self.assertTrue(second.connect())
+            time.sleep(0.35)
+            self.assertIsNotNone(second.last_rejection)
+            self.assertEqual(second.last_rejection.get("code"), "CROSS_ACCOUNT_CONNECTION")
+            self.assertTrue(any(c.account == 1200057798 for c in self.server.get_connected_clients()))
+            self.assertFalse(any(c.account == 99887766 for c in self.server.get_connected_clients()))
+        finally:
+            first.disconnect()
+            second.disconnect()
             time.sleep(0.3)
 
 
