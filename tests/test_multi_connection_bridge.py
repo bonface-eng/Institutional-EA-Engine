@@ -314,6 +314,38 @@ class TestMultiConnectionBridge(unittest.TestCase):
             ea2.disconnect()
             time.sleep(0.25)
 
+    def test_07_duplicate_symbol_route_is_ambiguous(self):
+        """Two active EAs on the same symbol cannot be selected by symbol alone."""
+        ea1 = SimulatedEA("127.0.0.1", self.ea_port, "XAUUSD.m", magic=881006)
+        ea2 = SimulatedEA("127.0.0.1", self.ea_port, "XAUUSD.m", magic=881007)
+        try:
+            self.assertTrue(ea1.connect())
+            self.assertTrue(ea2.connect())
+            time.sleep(0.4)
+            response = self.server.forward_request_to_ea({"action":"RATES","symbol":"XAUUSD.m"})
+            self.assertEqual(response.get("status"), "ERROR")
+            self.assertEqual(response.get("code"), "EA_ROUTE_NOT_FOUND")
+        finally:
+            ea1.disconnect()
+            ea2.disconnect()
+            time.sleep(0.25)
+
+    def test_08_account_wide_read_only_query_uses_deterministic_chart(self):
+        """Account-wide read-only queries may use the lowest magic within this one account."""
+        ea1 = SimulatedEA("127.0.0.1", self.ea_port, "XAUUSD.m", magic=881008)
+        ea2 = SimulatedEA("127.0.0.1", self.ea_port, "BTCUSD.m", magic=881009)
+        try:
+            self.assertTrue(ea1.connect())
+            self.assertTrue(ea2.connect())
+            time.sleep(0.4)
+            response = self.server.forward_request_to_ea({"action":"ACCOUNT"})
+            self.assertEqual(response.get("status"), "SUCCESS")
+            self.assertEqual(response.get("magic"), 881008)
+        finally:
+            ea1.disconnect()
+            ea2.disconnect()
+            time.sleep(0.25)
+
 
 if __name__ == "__main__":
     unittest.main()

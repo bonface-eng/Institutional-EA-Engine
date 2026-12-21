@@ -267,17 +267,19 @@ class PersistentBridgeServer:
             return list(self._clients.values())
 
     def get_connection_by_symbol(self, symbol: str) -> Optional[EAConnection]:
+        requested = str(symbol).strip()
         with self._clients_lock:
-            magic = self._symbol_to_magic.get(symbol)
-            if magic is not None:
-                return self._clients.get(magic)
+            active = [c for c in self._clients.values() if c.status == "ACTIVE"]
+            exact = [c for c in active if c.symbol == requested]
+            if len(exact) == 1:
+                return exact[0]
+            if len(exact) > 1:
+                return None
             # Broker suffix aliases are accepted only when they resolve uniquely.
             candidates = [
-                self._clients.get(m)
-                for s, m in self._symbol_to_magic.items()
-                if s.startswith(symbol) or symbol.startswith(s)
+                c for c in active
+                if c.symbol.startswith(requested) or requested.startswith(c.symbol)
             ]
-            candidates = [c for c in candidates if c is not None and c.status == "ACTIVE"]
             return candidates[0] if len(candidates) == 1 else None
 
     def get_connection_by_magic(self, magic: int) -> Optional[EAConnection]:
@@ -701,6 +703,9 @@ class PersistentBridgeServer:
         if not target_symbol and target_magic is None:
             if len(active) == 1:
                 target_client = active[0]
+            elif len(active) > 1 and action in {"ACCOUNT", "STATUS", "POSITIONS", "BALANCE", "MARGIN"}:
+                # These read-only account-wide queries are safe on one deterministic chart EA.
+                target_client = min(active, key=lambda client: client.magic)
             elif len(active) > 1:
                 return {"status":"ERROR","code":"AMBIGUOUS_EA_ROUTE","message":"Specify an exact symbol or magic number; this account has multiple active EA connections."}
 
