@@ -1,0 +1,27 @@
+[Unit]
+Description=Institutional EA account-isolated MT5 bridge (%i)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=iea-%i
+Group=iea-%i
+WorkingDirectory=/opt/institutional-ea/accounts/%i/app
+EnvironmentFile=/etc/institutional-ea/accounts/%i.env
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/opt/institutional-ea/accounts/%i/venv/bin/python scripts/run_bridge_server.py
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=20
+KillSignal=SIGTERM
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/institutional-ea/%i /var/log/institutional-ea/%i
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
