@@ -362,16 +362,16 @@ class PersistentBridgeServer:
                 self.broker_utc_offset = broker_utc_offset
 
             if account <= 0 or not broker_server:
-                sock.sendall((json.dumps({"status":"ERROR","action":"REJECTED","code":"ACCOUNT_IDENTITY_REQUIRED","reason":"MT5 login and broker server are required."}) + "\\n").encode("utf-8"))
+                sock.sendall((json.dumps({"status":"ERROR","action":"REJECTED","code":"ACCOUNT_IDENTITY_REQUIRED","reason":"MT5 login and broker server are required."}) + "\n").encode("utf-8"))
                 disconnect_reason = "Missing account login or broker server"
                 return
             identity = (account, broker_server.casefold())
             if self.expected_account_login is not None and account != self.expected_account_login:
-                sock.sendall((json.dumps({"status":"ERROR","action":"REJECTED","code":"ACCOUNT_LOGIN_MISMATCH","reason":"This bridge is provisioned for a different MT5 login."}) + "\\n").encode("utf-8"))
+                sock.sendall((json.dumps({"status":"ERROR","action":"REJECTED","code":"ACCOUNT_LOGIN_MISMATCH","reason":"This bridge is provisioned for a different MT5 login."}) + "\n").encode("utf-8"))
                 disconnect_reason = "Provisioned account login mismatch"
                 return
             if self.expected_broker_server and broker_server.casefold() != self.expected_broker_server.casefold():
-                sock.sendall((json.dumps({"status":"ERROR","action":"REJECTED","code":"BROKER_SERVER_MISMATCH","reason":"This bridge is provisioned for a different broker server."}) + "\\n").encode("utf-8"))
+                sock.sendall((json.dumps({"status":"ERROR","action":"REJECTED","code":"BROKER_SERVER_MISMATCH","reason":"This bridge is provisioned for a different broker server."}) + "\n").encode("utf-8"))
                 disconnect_reason = "Provisioned broker server mismatch"
                 return
 
@@ -380,7 +380,7 @@ class PersistentBridgeServer:
                 if self._bound_account_identity is None:
                     self._bound_account_identity = identity
                 elif self._bound_account_identity != identity:
-                    sock.sendall((json.dumps({"status":"ERROR","action":"REJECTED","code":"CROSS_ACCOUNT_CONNECTION","reason":"This bridge process is isolated to one MT5 login and broker server."}) + "\\n").encode("utf-8"))
+                    sock.sendall((json.dumps({"status":"ERROR","action":"REJECTED","code":"CROSS_ACCOUNT_CONNECTION","reason":"This bridge process is isolated to one MT5 login and broker server."}) + "\n").encode("utf-8"))
                     disconnect_reason = "Cross-account connection rejected"
                     return
                 if magic in self._clients:
