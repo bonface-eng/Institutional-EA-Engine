@@ -156,22 +156,24 @@ class SimulatedEA:
 
 
 class TestMultiConnectionBridge(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.ea_port = 5575
-        cls.ipc_port = 5576
-        cls.server = PersistentBridgeServer(
-            ea_port=cls.ea_port,
-            ipc_port=cls.ipc_port,
+    def setUp(self):
+        # Each test owns a fresh bridge process/registry so stale sockets from
+        # one test cannot contaminate another account-isolation assertion.
+        test_number = int(self._testMethodName.split("_")[1])
+        self.ea_port = 5600 + (test_number * 2)
+        self.ipc_port = self.ea_port + 1
+        self.server = PersistentBridgeServer(
+            ea_port=self.ea_port,
+            ipc_port=self.ipc_port,
             heartbeat_interval_sec=0.5,
             stale_timeout_sec=1.5
         )
-        cls.server.start()
-        time.sleep(0.3)
+        self.server.start()
+        time.sleep(0.2)
 
-    @classmethod
-    def tearDownClass(cls):
-        cls.server.stop()
+    def tearDown(self):
+        self.server.stop()
+        time.sleep(0.15)
 
     def test_01_three_simulated_eas_connect_concurrently(self):
         """1. Three simulated EA clients connect at once with different magics."""
