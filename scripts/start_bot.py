@@ -49,7 +49,10 @@ from src.core.app_paths import (
 
 
 def _sync_account_from_mt5_direct(orchestrator: TradingBotOrchestrator) -> bool:
-    """Fallback account synchronization directly from MetaTrader5 Python API."""
+    """Windows-only fallback. Ubuntu/Wine deployments must use the EA TCP bridge."""
+    if os.getenv("IEA_BRIDGE_ONLY", "false").lower() in ("1", "true", "yes") or sys.platform != "win32":
+        logging.error("[SECURITY] Direct MetaTrader5 Python API is disabled; this runtime requires the account-bound EA bridge.")
+        return False
     try:
         import MetaTrader5 as mt5
 
@@ -189,7 +192,13 @@ def main():
                     f"[ACCOUNT_MODE] Bridge Synchronized: {acc.trade_mode} [{acc.margin_mode_str}] | "
                     f"Account: {masked_login} | Balance: ${acc.balance:.2f} | Equity: ${acc.equity:.2f}"
                 )
+            elif os.getenv("IEA_BRIDGE_ONLY", "false").lower() in ("1", "true", "yes") or sys.platform != "win32":
+                print("[FATAL] Bridge connected but did not return a verified account snapshot. Refusing to start the strategy engine.")
+                return 2
         else:
+            if os.getenv("IEA_BRIDGE_ONLY", "false").lower() in ("1", "true", "yes") or sys.platform != "win32":
+                print("[FATAL] Account-bound MT5 EA bridge unavailable. Bridge-only runtime will not use the native MT5 Python API or continue without a verified account.")
+                return 2
             print("[BRIDGE] TCP socket not active; synchronizing account & market data directly via MetaTrader5 API...")
             _sync_account_from_mt5_direct(orchestrator)
 
@@ -322,4 +331,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

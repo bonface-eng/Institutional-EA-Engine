@@ -1,0 +1,33 @@
+[Unit]
+Description=Institutional EA trading engine (%i)
+Requires=institutional-ea-bridge@%i.service institutional-ea-mt5@%i.service
+After=institutional-ea-bridge@%i.service institutional-ea-mt5@%i.service
+
+[Service]
+Type=simple
+User=iea-%i
+Group=iea-%i
+WorkingDirectory=/opt/institutional-ea/accounts/%i/app
+EnvironmentFile=/etc/institutional-ea/accounts/%i.env
+Environment=PYTHONUNBUFFERED=1
+Environment=IEA_BRIDGE_ONLY=true
+Environment=HOME=/var/lib/institutional-ea/%i/home
+Environment=XDG_DATA_HOME=/var/lib/institutional-ea/%i/data
+Environment=XDG_STATE_HOME=/var/lib/institutional-ea/%i/state
+Environment=XDG_CACHE_HOME=/var/lib/institutional-ea/%i/cache
+ExecStartPre=/bin/sleep 2
+ExecStart=/opt/institutional-ea/accounts/%i/venv/bin/python scripts/start_bot.py
+Restart=on-failure
+RestartSec=10
+TimeoutStopSec=45
+KillSignal=SIGTERM
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/institutional-ea/%i /var/log/institutional-ea/%i
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

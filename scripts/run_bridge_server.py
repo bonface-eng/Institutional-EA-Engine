@@ -178,6 +178,15 @@ def run_startup_selfcheck(server_port: int = 5555, ipc_port: int = 5556) -> Tupl
 
 
 def main():
+    server_port = int(os.getenv("BRIDGE_PORT", "5555"))
+    ipc_port = int(os.getenv("BRIDGE_IPC_PORT", str(server_port + 1)))
+    bridge_host = os.getenv("BRIDGE_HOST", "127.0.0.1")
+    expected_login = os.getenv("IEA_ACCOUNT_LOGIN")
+    expected_server = os.getenv("IEA_BROKER_SERVER", "").strip()
+    if not expected_login or not expected_server:
+        raise RuntimeError("IEA_ACCOUNT_LOGIN and IEA_BROKER_SERVER are required for account-isolated bridge startup.")
+    if bridge_host != "127.0.0.1":
+        raise RuntimeError("EA bridge listener must bind to loopback only; public/network binds are prohibited.")
     check_only = "--check-only" in sys.argv
     logger.info("=" * 70)
     logger.info("Initializing Persistent Bridge Server Daemon (Service Mode)...")
@@ -187,7 +196,7 @@ def main():
     logger.info("=" * 70)
 
     if check_only:
-        can_bind, existing = run_startup_selfcheck(5555, 5556)
+        can_bind, existing = run_startup_selfcheck(server_port, ipc_port)
         logger.info(f"[CHECK_ONLY] Preflight result: can_bind={can_bind}, existing_healthy={existing is not None}")
         return 0
 
@@ -200,7 +209,7 @@ def main():
     while True:
         try:
             watchdog.beat()
-            can_bind, existing = run_startup_selfcheck(5555, 5556)
+            can_bind, existing = run_startup_selfcheck(server_port, ipc_port)
 
             if existing:
                 # Existing healthy bridge is already running. Monitor it safely.
@@ -208,7 +217,7 @@ def main():
                 while True:
                     watchdog.beat()
                     time.sleep(3.0)
-                    probe = probe_existing_bridge(5556)
+                    probe = probe_existing_bridge(ipc_port)
                     if not probe:
                         logger.warning("Active Bridge Server on 5556 stopped responding. Initiating local bridge takeover...")
                         break
@@ -222,9 +231,9 @@ def main():
                     time.sleep(2.0)
                 continue
 
-            server = PersistentBridgeServer(ea_port=5555, ipc_port=5556)
+            server = PersistentBridgeServer(ea_host=bridge_host, ea_port=server_port, ipc_host=bridge_host, ipc_port=ipc_port, expected_account_login=int(expected_login) if expected_login else None, expected_broker_server=expected_server)
             server.start()
-            logger.info("Bridge Server successfully started on Ports 5555 (EA) and 5556 (IPC).")
+            logger.info("Bridge Server successfully started on Ports %s (EA) and %s (IPC).", server_port, ipc_port)
             restart_count = 0
 
             # Health loop with watchdog beat
