@@ -10,6 +10,8 @@ Tests:
 """
 
 import unittest
+from unittest.mock import patch
+import os
 import socket
 import threading
 import time
@@ -17,15 +19,17 @@ import json
 from typing import Dict, Any, Optional
 
 from src.execution.bridge_server import PersistentBridgeServer
+from src.adapters.live_mt5_broker import LiveMT5Broker
 
 
 class SimulatedEA:
-    def __init__(self, host: str, port: int, symbol: str, magic: int, account: int = 1200057798):
+    def __init__(self, host: str, port: int, symbol: str, magic: int, account: int = 1200057798, broker_server: str = "TestBroker-Demo"):
         self.host = host
         self.port = port
         self.symbol = symbol
         self.magic = magic
         self.account = account
+        self.broker_server = broker_server
         self.sock: Optional[socket.socket] = None
         self.is_running = False
         self.received_messages = []
@@ -44,6 +48,7 @@ class SimulatedEA:
                 "version": "3.10",
                 "symbol": self.symbol,
                 "account": self.account,
+                "broker_server": self.broker_server,
                 "magic": self.magic,
                 "broker_utc_offset": 7200
             }
@@ -115,6 +120,18 @@ class SimulatedEA:
                 self.sock.sendall((json.dumps(resp) + "\n").encode("utf-8"))
             except Exception:
                 pass
+        elif action == "ACCOUNT":
+            resp = {
+                "status": "SUCCESS",
+                "request_id": req_id,
+                "symbol": self.symbol,
+                "magic": self.magic,
+                "data": {"login": self.account, "server": self.broker_server}
+            }
+            try:
+                self.sock.sendall((json.dumps(resp) + "\n").encode("utf-8"))
+            except Exception:
+                pass
         elif action == "RATES":
             resp = {
                 "status": "SUCCESS",
@@ -139,22 +156,24 @@ class SimulatedEA:
 
 
 class TestMultiConnectionBridge(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.ea_port = 5575
-        cls.ipc_port = 5576
-        cls.server = PersistentBridgeServer(
-            ea_port=cls.ea_port,
-            ipc_port=cls.ipc_port,
+    def setUp(self):
+        # Each test owns a fresh bridge process/registry so stale sockets from
+        # one test cannot contaminate another account-isolation assertion.
+        test_number = int(self._testMethodName.split("_")[1])
+        self.ea_port = 5600 + (test_number * 2)
+        self.ipc_port = self.ea_port + 1
+        self.server = PersistentBridgeServer(
+            ea_port=self.ea_port,
+            ipc_port=self.ipc_port,
             heartbeat_interval_sec=0.5,
             stale_timeout_sec=1.5
         )
-        cls.server.start()
-        time.sleep(0.3)
+        self.server.start()
+        time.sleep(0.2)
 
-    @classmethod
-    def tearDownClass(cls):
-        cls.server.stop()
+    def tearDown(self):
+        self.server.stop()
+        time.sleep(0.15)
 
     def test_01_three_simulated_eas_connect_concurrently(self):
         """1. Three simulated EA clients connect at once with different magics."""
@@ -264,6 +283,96 @@ class TestMultiConnectionBridge(unittest.TestCase):
             ea1.disconnect()
             ea2.disconnect()
             time.sleep(0.3)
+
+    def test_04_cross_account_connection_is_rejected(self):
+        """A bridge process must never accept a second MT5 account identity."""
+        first = SimulatedEA("127.0.0.1", self.ea_port, "XAUUSD", magic=881001, account=1200057798, broker_server="TestBroker-Demo")
+        second = SimulatedEA("127.0.0.1", self.ea_port, "BTCUSD", magic=881002, account=99887766, broker_server="OtherBroker-Demo")
+        try:
+            self.assertTrue(first.connect())
+            time.sleep(0.35)
+            self.assertTrue(second.connect())
+            time.sleep(0.35)
+            self.assertIsNotNone(second.last_rejection)
+            self.assertEqual(second.last_rejection.get("code"), "CROSS_ACCOUNT_CONNECTION")
+            self.assertTrue(any(c.account == 1200057798 for c in self.server.get_connected_clients()))
+            self.assertFalse(any(c.account == 99887766 for c in self.server.get_connected_clients()))
+        finally:
+            first.disconnect()
+            second.disconnect()
+            time.sleep(0.3)
+
+    def test_05_unknown_symbol_never_falls_back_to_another_chart(self):
+        """Unknown symbol requests must not be routed to the first connected EA."""
+        ea = SimulatedEA("127.0.0.1", self.ea_port, "XAUUSD.m", magic=881003)
+        try:
+            self.assertTrue(ea.connect())
+            time.sleep(0.35)
+            response = self.server.forward_request_to_ea({"action":"RATES","symbol":"BTCUSD.m"})
+            self.assertEqual(response.get("status"), "ERROR")
+            self.assertEqual(response.get("code"), "EA_ROUTE_NOT_FOUND")
+        finally:
+            ea.disconnect()
+            time.sleep(0.25)
+
+    def test_06_ambiguous_account_level_request_is_rejected(self):
+        """No-symbol requests are rejected when multiple chart EAs are connected."""
+        ea1 = SimulatedEA("127.0.0.1", self.ea_port, "XAUUSD.m", magic=881004)
+        ea2 = SimulatedEA("127.0.0.1", self.ea_port, "BTCUSD.m", magic=881005)
+        try:
+            self.assertTrue(ea1.connect())
+            self.assertTrue(ea2.connect())
+            time.sleep(0.4)
+            response = self.server.forward_request_to_ea({"action":"RATES"})
+            self.assertEqual(response.get("status"), "ERROR")
+            self.assertEqual(response.get("code"), "AMBIGUOUS_EA_ROUTE")
+        finally:
+            ea1.disconnect()
+            ea2.disconnect()
+            time.sleep(0.25)
+
+    def test_07_duplicate_symbol_route_is_ambiguous(self):
+        """Two active EAs on the same symbol cannot be selected by symbol alone."""
+        ea1 = SimulatedEA("127.0.0.1", self.ea_port, "XAUUSD.m", magic=881006)
+        ea2 = SimulatedEA("127.0.0.1", self.ea_port, "XAUUSD.m", magic=881007)
+        try:
+            self.assertTrue(ea1.connect())
+            self.assertTrue(ea2.connect())
+            time.sleep(0.4)
+            response = self.server.forward_request_to_ea({"action":"RATES","symbol":"XAUUSD.m"})
+            self.assertEqual(response.get("status"), "ERROR")
+            self.assertEqual(response.get("code"), "EA_ROUTE_NOT_FOUND")
+        finally:
+            ea1.disconnect()
+            ea2.disconnect()
+            time.sleep(0.25)
+
+    def test_08_account_wide_read_only_query_uses_deterministic_chart(self):
+        """Account-wide read-only queries may use the lowest magic within this one account."""
+        ea1 = SimulatedEA("127.0.0.1", self.ea_port, "XAUUSD.m", magic=881008)
+        ea2 = SimulatedEA("127.0.0.1", self.ea_port, "BTCUSD.m", magic=881009)
+        try:
+            self.assertTrue(ea1.connect())
+            self.assertTrue(ea2.connect())
+            time.sleep(0.4)
+            response = self.server.forward_request_to_ea({"action":"ACCOUNT"})
+            self.assertEqual(response.get("status"), "SUCCESS")
+            self.assertEqual(response.get("magic"), 881008)
+        finally:
+            ea1.disconnect()
+            ea2.disconnect()
+            time.sleep(0.25)
+
+class UbuntuBridgeOnlyTests(unittest.TestCase):
+    def test_native_mt5_fallback_is_disabled_when_bridge_only(self):
+        with patch.dict(os.environ, {"IEA_BRIDGE_ONLY": "true"}):
+            self.assertFalse(LiveMT5Broker(None)._ensure_direct_mt5())
+
+    def test_bridge_refuses_non_loopback_listener_addresses(self):
+        with self.assertRaises(ValueError):
+            PersistentBridgeServer(ea_host="0.0.0.0")
+        with self.assertRaises(ValueError):
+            PersistentBridgeServer(ipc_host="0.0.0.0")
 
 
 if __name__ == "__main__":

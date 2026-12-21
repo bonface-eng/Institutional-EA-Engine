@@ -6,6 +6,8 @@ and provides native fallback directly to MetaTrader5 Python API when running loc
 
 from __future__ import annotations
 from datetime import datetime, timezone
+import os
+import sys
 from typing import Dict, List, Optional, Any
 
 from src.adapters.broker_interface import BrokerAdapter, TradeRequest, OrderResult
@@ -26,6 +28,10 @@ class LiveMT5Broker(BrokerAdapter):
         self._mt5_initialized = False
 
     def _ensure_direct_mt5(self) -> bool:
+        # The Ubuntu/Wine account runtime must execute exclusively through its
+        # account-bound MQL5 TCP bridge. Never attempt native MT5 Python fallback.
+        if os.getenv("IEA_BRIDGE_ONLY", "false").lower() in ("1", "true", "yes") or sys.platform != "win32":
+            return False
         try:
             import MetaTrader5 as mt5
             if not self._mt5_initialized:

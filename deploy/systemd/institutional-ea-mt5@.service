@@ -1,0 +1,28 @@
+[Unit]
+Description=MetaTrader 5 terminal under Wine for account %i
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=iea-%i
+Group=iea-%i
+EnvironmentFile=/etc/institutional-ea/accounts/%i.env
+Environment=WINEPREFIX=/var/lib/institutional-ea/%i/wine
+Environment=HOME=/var/lib/institutional-ea/%i/home
+WorkingDirectory=/var/lib/institutional-ea/%i/terminal
+ExecStart=/usr/bin/xvfb-run -a /usr/bin/wine /var/lib/institutional-ea/%i/terminal/terminal64.exe /portable
+Restart=on-failure
+RestartSec=15
+TimeoutStopSec=60
+KillSignal=SIGTERM
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/institutional-ea/%i
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

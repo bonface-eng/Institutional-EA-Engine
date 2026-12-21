@@ -18,6 +18,7 @@ import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Dict, Any, Optional, List, Tuple
+import os
 from concurrent.futures import ThreadPoolExecutor
 
 from src.notifications.telegram_config import TelegramConfig
@@ -57,6 +58,7 @@ class EAConnection:
     magic: int
     symbol: str
     account: int
+    broker_server: str = ""
     version: str = "3.10"
     broker_utc_offset: int = 0
     connected_at: float = field(default_factory=time.time)
@@ -77,6 +79,7 @@ class EAConnection:
             "magic": self.magic,
             "symbol": self.symbol,
             "account": self.account,
+            "broker_server": self.broker_server,
             "version": self.version,
             "broker_utc_offset": self.broker_utc_offset,
             "connected_at": self.connected_at,
@@ -115,14 +118,21 @@ class PersistentBridgeServer:
         ipc_host: str = "127.0.0.1",
         ipc_port: int = 5556,
         heartbeat_interval_sec: float = 5.0,
-        stale_timeout_sec: float = 30.0
+        stale_timeout_sec: float = 30.0,
+        expected_account_login: Optional[int] = None,
+        expected_broker_server: Optional[str] = None
     ):
+        if ea_host != "127.0.0.1" or ipc_host != "127.0.0.1":
+            raise ValueError("EA and IPC bridge listeners must bind exclusively to 127.0.0.1.")
         self.ea_host = ea_host
         self.ea_port = ea_port
         self.ipc_host = ipc_host
         self.ipc_port = ipc_port
         self.heartbeat_interval_sec = heartbeat_interval_sec
         self.stale_timeout_sec = stale_timeout_sec
+        self.expected_account_login = expected_account_login
+        self.expected_broker_server = (expected_broker_server or "").strip()
+        self._bound_account_identity: Optional[Tuple[int, str]] = None
 
         self._is_running = False
         self._ea_server_socket: Optional[socket.socket] = None
@@ -259,15 +269,20 @@ class PersistentBridgeServer:
             return list(self._clients.values())
 
     def get_connection_by_symbol(self, symbol: str) -> Optional[EAConnection]:
+        requested = str(symbol).strip()
         with self._clients_lock:
-            magic = self._symbol_to_magic.get(symbol)
-            if magic is not None:
-                return self._clients.get(magic)
-            # Fuzzy match without trailing suffix if needed
-            for s, m in self._symbol_to_magic.items():
-                if s.startswith(symbol) or symbol.startswith(s):
-                    return self._clients.get(m)
-            return None
+            active = [c for c in self._clients.values() if c.status == "ACTIVE"]
+            exact = [c for c in active if c.symbol == requested]
+            if len(exact) == 1:
+                return exact[0]
+            if len(exact) > 1:
+                return None
+            # Broker suffix aliases are accepted only when they resolve uniquely.
+            candidates = [
+                c for c in active
+                if c.symbol.startswith(requested) or requested.startswith(c.symbol)
+            ]
+            return candidates[0] if len(candidates) == 1 else None
 
     def get_connection_by_magic(self, magic: int) -> Optional[EAConnection]:
         with self._clients_lock:
@@ -341,14 +356,35 @@ class PersistentBridgeServer:
             # Extract client metadata
             symbol = str(handshake_data.get("symbol", "UNKNOWN"))
             account = int(handshake_data.get("account", 0))
+            broker_server = str(handshake_data.get("broker_server", "")).strip()
             magic = int(handshake_data.get("magic", 100101))
             version = str(handshake_data.get("version", "3.10"))
             broker_utc_offset = int(handshake_data.get("broker_utc_offset", 0))
             if broker_utc_offset != 0:
                 self.broker_utc_offset = broker_utc_offset
 
+            if account <= 0 or not broker_server:
+                sock.sendall((json.dumps({"status":"ERROR","action":"REJECTED","code":"ACCOUNT_IDENTITY_REQUIRED","reason":"MT5 login and broker server are required."}) + "\n").encode("utf-8"))
+                disconnect_reason = "Missing account login or broker server"
+                return
+            identity = (account, broker_server.casefold())
+            if self.expected_account_login is not None and account != self.expected_account_login:
+                sock.sendall((json.dumps({"status":"ERROR","action":"REJECTED","code":"ACCOUNT_LOGIN_MISMATCH","reason":"This bridge is provisioned for a different MT5 login."}) + "\n").encode("utf-8"))
+                disconnect_reason = "Provisioned account login mismatch"
+                return
+            if self.expected_broker_server and broker_server.casefold() != self.expected_broker_server.casefold():
+                sock.sendall((json.dumps({"status":"ERROR","action":"REJECTED","code":"BROKER_SERVER_MISMATCH","reason":"This bridge is provisioned for a different broker server."}) + "\n").encode("utf-8"))
+                disconnect_reason = "Provisioned broker server mismatch"
+                return
+
             # 2. Check registry for magic number
             with self._clients_lock:
+                if self._bound_account_identity is None:
+                    self._bound_account_identity = identity
+                elif self._bound_account_identity != identity:
+                    sock.sendall((json.dumps({"status":"ERROR","action":"REJECTED","code":"CROSS_ACCOUNT_CONNECTION","reason":"This bridge process is isolated to one MT5 login and broker server."}) + "\n").encode("utf-8"))
+                    disconnect_reason = "Cross-account connection rejected"
+                    return
                 if magic in self._clients:
                     existing = self._clients[magic]
                     if existing.is_stale(self.stale_timeout_sec) or existing.status != "ACTIVE":
@@ -388,6 +424,7 @@ class PersistentBridgeServer:
                     magic=magic,
                     symbol=symbol,
                     account=account,
+                    broker_server=broker_server,
                     version=version,
                     broker_utc_offset=broker_utc_offset,
                     connected_at=time.time(),
@@ -409,6 +446,8 @@ class PersistentBridgeServer:
                 "action": "HELLO_ACK",
                 "symbol": symbol,
                 "magic": magic,
+                "account": account,
+                "broker_server": broker_server,
                 "server_time": int(time.time()),
                 "broker_utc_offset": self.broker_utc_offset
             }
@@ -638,33 +677,42 @@ class PersistentBridgeServer:
                 self.is_trading_halted = False
             return self._broadcast_to_all_eas(payload, timeout_sec)
 
-        # Target specific connection
+        # Strict, deterministic routing inside this account-isolated bridge.
         target_client: Optional[EAConnection] = None
         target_magic = payload.get("magic")
         target_symbol = payload.get("symbol")
+        requested_account = payload.get("account_login", payload.get("account"))
+        active = [c for c in self.get_connected_clients() if c.status == "ACTIVE"]
 
-        # 1. Match by symbol first (most specific for market orders across charts)
+        if requested_account is not None:
+            try:
+                bound_login = self._bound_account_identity[0] if self._bound_account_identity else None
+                if int(requested_account) != bound_login:
+                    return {"status":"ERROR","code":"ACCOUNT_ROUTE_MISMATCH","message":"Request account does not match this isolated bridge process."}
+            except (TypeError, ValueError):
+                return {"status":"ERROR","code":"INVALID_ACCOUNT_ROUTE","message":"Invalid account login in route request."}
+
         if target_symbol:
             target_client = self.get_connection_by_symbol(str(target_symbol))
+            if target_client is None:
+                return {"status":"ERROR","code":"EA_ROUTE_NOT_FOUND","message":f"No unique active EA route for symbol={target_symbol}."}
+        if target_magic is not None:
+            magic_client = self.get_connection_by_magic(int(target_magic))
+            if target_symbol and magic_client is not target_client:
+                return {"status":"ERROR","code":"AMBIGUOUS_EA_ROUTE","message":"Symbol and magic do not resolve to the same EA connection."}
+            target_client = target_client or magic_client
 
-        # 2. Match by exact magic number if symbol was not matched
-        if not target_client and target_magic is not None:
-            target_client = self.get_connection_by_magic(int(target_magic))
-
-        # 3. Fall back to any active EA connection.
-        # In MetaTrader 5, an EA attached to any chart with algorithmic trading enabled
-        # can execute orders on any symbol available in Market Watch.
-        if not target_client or target_client.status != "ACTIVE":
-            clients = self.get_connected_clients()
-            active = [c for c in clients if c.status == "ACTIVE"]
-            if active:
+        if not target_symbol and target_magic is None:
+            if len(active) == 1:
                 target_client = active[0]
+            elif len(active) > 1 and action in {"ACCOUNT", "STATUS", "POSITIONS", "BALANCE", "MARGIN"}:
+                # These read-only account-wide queries are safe on one deterministic chart EA.
+                target_client = min(active, key=lambda client: client.magic)
+            elif len(active) > 1:
+                return {"status":"ERROR","code":"AMBIGUOUS_EA_ROUTE","message":"Specify an exact symbol or magic number; this account has multiple active EA connections."}
 
         if not target_client or target_client.status != "ACTIVE":
-            return {
-                "status": "ERROR",
-                "message": f"MT5 EA not connected for symbol={target_symbol} / magic={target_magic}"
-            }
+            return {"status":"ERROR","code":"EA_ROUTE_NOT_FOUND","message":f"No exact active MT5 EA route for symbol={target_symbol} / magic={target_magic}"}
 
         payload = dict(payload)
         req_id = payload.get("request_id") or f"REQ_{uuid.uuid4().hex[:12].upper()}"
@@ -741,8 +789,9 @@ class PersistentBridgeServer:
         clients = [c for c in self.get_connected_clients() if c.status == "ACTIVE"]
         if not clients:
             return {
-                "status": "SUCCESS",
-                "message": "Command recorded (No active EA connections)",
+                "status": "ERROR",
+                "code": "NO_ACTIVE_EA_CONNECTION",
+                "message": "No active EA connections; command was not delivered.",
                 "results": {}
             }
 
@@ -776,8 +825,10 @@ class PersistentBridgeServer:
                 except Exception as e:
                     pass
 
+        all_delivered = bool(results) and all(v.get("status") == "SUCCESS" for v in results.values())
         return {
-            "status": "SUCCESS",
+            "status": "SUCCESS" if all_delivered else "ERROR",
+            "code": None if all_delivered else "BROADCAST_PARTIAL_OR_FAILED",
             "action": payload.get("action"),
             "broadcast_count": len(results),
             "results": results
