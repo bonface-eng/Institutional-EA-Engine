@@ -10,6 +10,8 @@ Tests:
 """
 
 import unittest
+from unittest.mock import patch
+import os
 import socket
 import threading
 import time
@@ -17,6 +19,7 @@ import json
 from typing import Dict, Any, Optional
 
 from src.execution.bridge_server import PersistentBridgeServer
+from src.adapters.live_mt5_broker import LiveMT5Broker
 
 
 class SimulatedEA:
@@ -357,6 +360,11 @@ class TestMultiConnectionBridge(unittest.TestCase):
             ea1.disconnect()
             ea2.disconnect()
             time.sleep(0.25)
+
+class UbuntuBridgeOnlyTests(unittest.TestCase):
+    def test_native_mt5_fallback_is_disabled_when_bridge_only(self):
+        with patch.dict(os.environ, {"IEA_BRIDGE_ONLY": "true"}):
+            self.assertFalse(LiveMT5Broker(None)._ensure_direct_mt5())
 
 
 if __name__ == "__main__":
