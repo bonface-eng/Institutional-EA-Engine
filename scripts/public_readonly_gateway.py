@@ -206,20 +206,27 @@ class ReadOnlyGatewayHandler(BaseHTTPRequestHandler):
         finally:
             connection.close()
 
-    def do_POST(self) -> None:
+    def _deny_mutation(self) -> None:
+        self.close_connection = True
         self.send_json(405, {"error": "READ_ONLY_ENFORCED"})
+
+    def do_POST(self) -> None:
+        self._deny_mutation()
 
     def do_PUT(self) -> None:
-        self.send_json(405, {"error": "READ_ONLY_ENFORCED"})
+        self._deny_mutation()
 
     def do_PATCH(self) -> None:
-        self.send_json(405, {"error": "READ_ONLY_ENFORCED"})
+        self._deny_mutation()
 
     def do_DELETE(self) -> None:
-        self.send_json(405, {"error": "READ_ONLY_ENFORCED"})
+        self._deny_mutation()
 
     def do_OPTIONS(self) -> None:
-        self.send_json(405, {"error": "READ_ONLY_ENFORCED"})
+        self._deny_mutation()
+
+    def do_HEAD(self) -> None:
+        self._deny_mutation()
 
 
 class ReadOnlyGatewayServer(ThreadingHTTPServer):
