@@ -11,6 +11,7 @@ SPEC.loader.exec_module(MODULE)
 class PublicReadOnlyGatewayTests(unittest.TestCase):
     def test_only_allowlisted_get_paths_are_available(self):
         self.assertIn("/api/status", MODULE.ALLOWED_PATHS)
+        self.assertIn("/api/health/selfcheck", MODULE.ALLOWED_PATHS)
         self.assertIn("/api/events", MODULE.ALLOWED_PATHS)
         self.assertIn("/api/trades/replay", MODULE.ALLOWED_PATHS)
         self.assertNotIn("/api/mobile-sync/status", MODULE.ALLOWED_PATHS)
