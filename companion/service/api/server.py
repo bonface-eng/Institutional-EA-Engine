@@ -30,6 +30,7 @@ from companion.service.security.auth import LocalAuthManager
 from companion.service.updates import ReleaseUpdateChecker
 from companion.service.version import APP_VERSION
 from companion.service.trading.btcusd_sample_service import BTCUSDSampleTradingService
+from src.core.symbol_universe import APPROVED_CANONICAL_SYMBOLS, get_symbol_universe
 from src.notifications.telegram_config import TelegramConfig
 from src.notifications.telegram_service import TelegramCommandHandler, TelegramNotifier
 try:
@@ -146,8 +147,14 @@ class ControlServiceContext:
         zmq = self.mt5_sync.check_zmq_bridge()
         acc = snap.get("account") or {}
         syms = snap.get("symbols") or {}
-        required_syms = ["XAUUSD.m", "USDJPY.m", "BTCUSD.m"]
-        present_syms = [s for s in required_syms if s in syms]
+        required_syms = list(APPROVED_CANONICAL_SYMBOLS)
+        symbol_universe = get_symbol_universe()
+        present_by_canonical = {}
+        for actual_symbol in syms:
+            canonical = symbol_universe.get_canonical_symbol(str(actual_symbol))
+            if canonical in required_syms:
+                present_by_canonical.setdefault(canonical, str(actual_symbol))
+        present_syms = [present_by_canonical[s] for s in required_syms if s in present_by_canonical]
         ea_src = self.project_root / "mql5" / "Experts" / "PythonBridgeEA.mq5"
         ea_ver = extract_ea_version(ea_src) if ea_src.exists() else ""
         last_candles = snap.get("last_candle_times") or {}
@@ -177,7 +184,7 @@ class ControlServiceContext:
             },
             {
                 "id": "symbols",
-                "name": "Required Symbols (XAUUSD.m, USDJPY.m, BTCUSD.m)",
+                "name": "Required Symbols (" + ", ".join(required_syms) + ")",
                 "status": "PASS" if len(present_syms) == len(required_syms) else ("WARN" if present_syms else "FAIL"),
                 "detail": f"{len(present_syms)}/{len(required_syms)} active: {', '.join(present_syms) or 'none'}",
             },

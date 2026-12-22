@@ -1,0 +1,30 @@
+[Unit]
+Description=Institutional EA authenticated read-only VPS gateway (%i)
+After=network.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=iea-%i
+Group=iea-%i
+WorkingDirectory=/opt/institutional-ea/app/engine
+EnvironmentFile=/etc/institutional-ea/accounts/%i.env
+Environment=IEA_PUBLIC_GATEWAY_HOST=127.0.0.1
+Environment=IEA_PUBLIC_GATEWAY_PORT=8766
+ExecStart=/usr/bin/python3 /opt/institutional-ea/app/engine/scripts/public_readonly_gateway.py
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+RestrictAddressFamilies=AF_INET AF_INET6
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

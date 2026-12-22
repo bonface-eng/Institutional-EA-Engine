@@ -1,0 +1,59 @@
+# Secure read-only VPS gateway
+
+## Scope and safety
+
+This gateway exposes only approved GET endpoints from one authenticated Companion instance. It does not expose the Companion port, accepts no POST/PUT/PATCH/DELETE requests, and is bound to loopback. Do not start the trading engine or MT5 as part of this gateway installation. Keep execution in DEMO with live trading disabled, and do not attach the current unreviewed EA.
+
+The first release deliberately binds one configured Supabase trading_accounts.id to one Companion port. The Vercel API rejects users with zero or multiple active trading accounts until an explicit account selector and multi-instance routing are implemented.
+
+## Required account environment
+
+The account's protected /etc/institutional-ea/accounts/<slug>.env must contain:
+
+- IEA_ACCOUNT_ID: exact public.trading_accounts.id for this isolated account.
+- MT5_CONTROL_HOST=127.0.0.1
+- MT5_CONTROL_PORT: Companion port (default 8765).
+- MT5_COMPANION_TOKEN: a random token of at least 32 characters; use the same value for the Companion process and this gateway.
+- VPS_ENGINE_API_KEY: a separate random token of at least 32 characters; configure the same value as a server-only Vercel environment variable.
+
+Generate secrets on the VPS with openssl rand -hex 32. Never commit the resulting values, paste them into chat, or put them in frontend VITE_ variables. Keep the env file root-owned and readable only by the matching account service group (normally mode 0640).
+
+## Install after account provisioning
+
+1. Confirm the Companion service is already configured for this account, listens only on 127.0.0.1:<MT5_CONTROL_PORT>, and uses the same MT5_COMPANION_TOKEN.
+2. Install deploy/systemd/institutional-ea-public-gateway@.service into /etc/systemd/system/.
+3. Install deploy/nginx/api.institutionalea.com.conf.example as the Nginx site for api.institutionalea.com.
+4. Validate Nginx with sudo nginx -t, reload only after it passes, and enable the gateway instance only after the account env file and Companion service are verified.
+5. Permit inbound TCP 80/443 only. Never open ports 8765 or 8766 to the internet.
+6. After DNS resolves to this VPS and the HTTP proxy responds correctly, issue TLS with Certbot for api.institutionalea.com; then enforce HTTPS.
+
+## Vercel server environment
+
+Set these as server-side environment variables (Production and Preview only if required):
+
+- SUPABASE_URL=https://<project-ref>.supabase.co
+- SUPABASE_ANON_KEY=<publishable-or-legacy-anon-key>
+- VPS_ENGINE_BASE_URL=https://api.institutionalea.com
+- VPS_ENGINE_API_KEY=<same secret as VPS_ENGINE_API_KEY in the account env file>
+
+Do not set SUPABASE_SERVICE_ROLE_KEY for this integration. The Vercel function verifies the bearer token with Supabase Auth and queries trading_accounts using the user's own token so RLS applies.
+
+## Read-only endpoints
+
+The gateway allowlist includes /api/status, /api/engine/status, /api/health, /api/health/selfcheck, /api/mt5/snapshot, /api/trades/history, /api/trades/replay, /api/trades/screenshots, /api/alerts, /api/audit, /api/market/candles, /api/chart/drawings, /api/analytics/equity, /api/signals, /api/logs, /api/events, /api/mobile-sync/cloud-bundle, and /api/sync/health.
+
+Every request must include both Authorization: Bearer <VPS_ENGINE_API_KEY> and X-IEA-Account-Id: <configured-account-id>. The gateway replaces the authorization header with the private Companion token when calling localhost. The browser never receives either VPS secret.
+
+## Acceptance tests before using real account data
+
+- Unauthenticated request to https://api.institutionalea.com/api/status is rejected.
+- Wrong X-IEA-Account-Id is rejected.
+- Every mutation method returns HTTP 405.
+- A request to /api/engine/start returns HTTP 404.
+- ss -lntp shows Companion and gateway bound only to 127.0.0.1.
+- Nginx exposes only 80/443; 8765/8766 remain closed externally.
+- An authenticated owner can read their account data; a second user cannot.
+- SSE reconnect works and returns only sanitized read-only events.
+- No EA/order execution is enabled during integration acceptance.
+
+The gateway alone does not create a trading_accounts row or start MT5. Provision the account through the approved account-provisioning workflow first.
