@@ -12,6 +12,8 @@ class PublicReadOnlyGatewayTests(unittest.TestCase):
     def test_only_allowlisted_get_paths_are_available(self):
         self.assertIn("/api/status", MODULE.ALLOWED_PATHS)
         self.assertIn("/api/events", MODULE.ALLOWED_PATHS)
+        self.assertIn("/api/trades/replay", MODULE.ALLOWED_PATHS)
+        self.assertIn("/api/mobile-sync/status", MODULE.ALLOWED_PATHS)
         self.assertNotIn("/api/engine/start", MODULE.ALLOWED_PATHS)
         self.assertNotIn("/api/trade/order", MODULE.ALLOWED_PATHS)
 
@@ -30,6 +32,9 @@ class PublicReadOnlyGatewayTests(unittest.TestCase):
         self.assertEqual(MODULE.validate_query("/api/logs", "limit=999"), "limit=500")
         self.assertIsNone(MODULE.validate_query("/api/logs", "token=secret"))
         self.assertIsNone(MODULE.validate_query("/api/market/candles", "tf=INVALID"))
+        self.assertIsNone(MODULE.validate_query("/api/trades/replay", "ticket=not-a-ticket"))
+        self.assertEqual(MODULE.validate_query("/api/trades/replay", "ticket=12345&tf=M5"), "ticket=12345&tf=M5")
+        self.assertEqual(MODULE.validate_query("/api/mobile-sync/cloud-bundle", "limit=999"), "limit=120")
         self.assertEqual(
             MODULE.validate_query("/api/market/candles", "symbol=XAUUSD&tf=M5&count=100"),
             "symbol=XAUUSD&tf=M5&count=100",
