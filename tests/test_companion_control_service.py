@@ -367,3 +367,38 @@ def test_control_http_server_auth_and_endpoints(tmp_path: Path):
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_read_only_monitoring_mode_disables_mutations_and_never_connects_mt5(tmp_path: Path):
+    fake_mt5 = _FakeMT5()
+    server, ctx = build_control_server(
+        project_root=PROJECT_ROOT,
+        host="127.0.0.1",
+        port=0,
+        data_dir=tmp_path,
+        token="read-only-monitoring-test-token",
+        mt5_module=fake_mt5,
+        enable_telegram_polling=False,
+        read_only_monitoring=True,
+    )
+    port = server.server_address[1]
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        assert ctx.read_only_monitoring is True
+        assert fake_mt5.initialized is False
+        for method, path in (("POST", "/api/engine/start"), ("POST", "/api/mt5/connect"), ("PUT", "/api/config/apply"), ("PATCH", "/api/config/apply"), ("DELETE", "/api/operations/run")):
+            request = urllib.request.Request(
+                f"http://127.0.0.1:{port}{path}",
+                data=b"{}" if method == "POST" else None,
+                headers={"Authorization": "Bearer read-only-monitoring-test-token", "Content-Type": "application/json"},
+                method=method,
+            )
+            with pytest.raises(urllib.error.HTTPError) as exc:
+                urllib.request.urlopen(request, timeout=5)
+            assert exc.value.code == 405
+            assert json.loads(exc.value.read().decode("utf-8"))["error"] == "READ_ONLY_MONITORING_ENFORCED"
+        assert fake_mt5.initialized is False
+    finally:
+        server.shutdown()
+        server.server_close()
