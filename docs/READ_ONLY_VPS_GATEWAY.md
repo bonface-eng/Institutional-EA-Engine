@@ -18,6 +18,18 @@ The account's protected /etc/institutional-ea/accounts/<slug>.env must contain:
 
 Generate secrets on the VPS with openssl rand -hex 32. Never commit the resulting values, paste them into chat, or put them in frontend VITE_ variables. Keep the env file root-owned and readable only by the matching account service group (normally mode 0640).
 
+## Companion monitoring-only startup (required for dashboard-only VPS)
+
+For a read-only dashboard deployment, start the Companion with `--read-only-monitoring` (or set `IEA_READ_ONLY_MONITORING=1`). This mode disables the MT5 auto-connect/synchronization loop, disables Telegram command polling, skips the background update-checker thread, and rejects POST/PUT/PATCH/DELETE requests with HTTP 405 at the Companion API itself. Keep the service bound to `127.0.0.1`; do not expose port 8765. The public gateway remains a separate allowlisted GET-only layer.
+
+Example command (run as the dedicated account service user, with its protected environment file loaded):
+
+```bash
+python -m companion.service.main --host 127.0.0.1 --port 8765 --project-root /opt/institutional-ea/app/engine --data-dir /var/lib/institutional-ea/demo --read-only-monitoring
+```
+
+Do not start the MT5, engine, bridge, or EA systemd units for this monitoring-only objective.
+
 ## Install after account provisioning
 
 1. Confirm the Companion service is already configured for this account, listens only on 127.0.0.1:<MT5_CONTROL_PORT>, and uses the same MT5_COMPANION_TOKEN.
