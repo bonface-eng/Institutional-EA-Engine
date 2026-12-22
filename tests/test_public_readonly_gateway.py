@@ -13,7 +13,7 @@ class PublicReadOnlyGatewayTests(unittest.TestCase):
         self.assertIn("/api/status", MODULE.ALLOWED_PATHS)
         self.assertIn("/api/events", MODULE.ALLOWED_PATHS)
         self.assertIn("/api/trades/replay", MODULE.ALLOWED_PATHS)
-        self.assertIn("/api/mobile-sync/status", MODULE.ALLOWED_PATHS)
+        self.assertNotIn("/api/mobile-sync/status", MODULE.ALLOWED_PATHS)
         self.assertNotIn("/api/engine/start", MODULE.ALLOWED_PATHS)
         self.assertNotIn("/api/trade/order", MODULE.ALLOWED_PATHS)
 
