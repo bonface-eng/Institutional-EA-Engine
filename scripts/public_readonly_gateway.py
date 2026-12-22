@@ -26,7 +26,6 @@ ALLOWED_PATHS = {
     "/api/trades/screenshots",
     "/api/alerts",
     "/api/audit",
-    "/api/mobile-sync/status",
     "/api/market/candles",
     "/api/chart/drawings",
     "/api/analytics/equity",
