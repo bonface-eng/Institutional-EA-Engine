@@ -40,7 +40,7 @@ Do not set SUPABASE_SERVICE_ROLE_KEY for this integration. The Vercel function v
 
 ## Read-only endpoints
 
-The gateway allowlist includes /api/status, /api/engine/status, /api/health, /api/mt5/snapshot, /api/trades/history, /api/market/candles, /api/chart/drawings, /api/analytics/equity, /api/signals, /api/logs, /api/events, /api/mobile-sync/cloud-bundle, and /api/sync/health.
+The gateway allowlist includes /api/status, /api/engine/status, /api/health, /api/mt5/snapshot, /api/trades/history, /api/trades/replay, /api/trades/screenshots, /api/alerts, /api/audit, /api/market/candles, /api/chart/drawings, /api/analytics/equity, /api/signals, /api/logs, /api/events, /api/mobile-sync/status, /api/mobile-sync/cloud-bundle, and /api/sync/health.
 
 Every request must include both Authorization: Bearer <VPS_ENGINE_API_KEY> and X-IEA-Account-Id: <configured-account-id>. The gateway replaces the authorization header with the private Companion token when calling localhost. The browser never receives either VPS secret.
 
