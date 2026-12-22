@@ -20,6 +20,7 @@ ALLOWED_PATHS = {
     "/api/status",
     "/api/engine/status",
     "/api/health",
+    "/api/health/selfcheck",
     "/api/mt5/snapshot",
     "/api/trades/history",
     "/api/trades/replay",
