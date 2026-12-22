@@ -1,0 +1,41 @@
+name: Companion Python Safety Tests
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "companion/**"
+      - "tests/test_companion_control_service.py"
+      - "tests/test_companion_contracts_and_mock_mt5.py"
+      - "requirements.txt"
+      - ".github/workflows/companion-python-tests.yml"
+  push:
+    branches: [main]
+    paths:
+      - "companion/**"
+      - "tests/test_companion_control_service.py"
+      - "tests/test_companion_contracts_and_mock_mt5.py"
+      - "requirements.txt"
+      - ".github/workflows/companion-python-tests.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  companion-safety:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt pytest
+      - name: Compile Companion service modules
+        run: python -m compileall -q companion/service
+      - name: Run read-only monitoring regression test
+        run: python -m pytest -q tests/test_companion_control_service.py::test_read_only_monitoring_mode_disables_mutations_and_never_connects_mt5
