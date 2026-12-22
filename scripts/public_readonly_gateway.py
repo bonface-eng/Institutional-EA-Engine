@@ -22,6 +22,11 @@ ALLOWED_PATHS = {
     "/api/health",
     "/api/mt5/snapshot",
     "/api/trades/history",
+    "/api/trades/replay",
+    "/api/trades/screenshots",
+    "/api/alerts",
+    "/api/audit",
+    "/api/mobile-sync/status",
     "/api/market/candles",
     "/api/chart/drawings",
     "/api/analytics/equity",
@@ -34,6 +39,8 @@ ALLOWED_PATHS = {
 
 QUERY_KEYS = {
     "/api/logs": {"limit", "severity", "instrument", "component", "ticket", "correlation_id"},
+    "/api/trades/replay": {"ticket", "tf"},
+    "/api/trades/screenshots": {"ticket"},
     "/api/market/candles": {"symbol", "tf", "count", "from", "to"},
     "/api/chart/drawings": {"symbol", "tf", "count"},
     "/api/mobile-sync/cloud-bundle": {"candles", "drawings", "limit"},
@@ -65,8 +72,15 @@ def validate_query(path: str, raw_query: str) -> str | None:
 
     if path in {"/api/logs", "/api/mobile-sync/cloud-bundle"} and "limit" in clean:
         try:
-            clean["limit"] = str(max(1, min(500, int(clean["limit"]))))
+            maximum = 500 if path == "/api/logs" else 120
+            clean["limit"] = str(max(1, min(maximum, int(clean["limit"]))))
         except ValueError:
+            return None
+    if path in {"/api/trades/replay", "/api/trades/screenshots"}:
+        if "ticket" in clean and not re.fullmatch(r"[0-9]{1,20}", clean["ticket"]):
+            return None
+    if path == "/api/trades/replay":
+        if "tf" in clean and not re.fullmatch(r"(M1|M5|M15|M30|H1|H4|D1|W1|MN1)", clean["tf"].upper()):
             return None
     if path == "/api/logs":
         if "severity" in clean and clean["severity"].upper() not in {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}:
