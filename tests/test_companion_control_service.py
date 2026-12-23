@@ -240,8 +240,8 @@ def test_mt5_sync_service_demo_check_and_reconciliation(tmp_path: Path):
     sync_live = MT5SyncService(repo, events, mt5_module=live_mt5, bridge_client=_no_bridge())
     assert sync_live.connect() is False
     snap_live = sync_live.sync_all()
+    assert snap_live["connection_status"] == "DISCONNECTED"
     assert snap_live["account"]["demo_verified"] is False
-    assert "DEMO" in (sync_live.last_error or "")
 
     # 2. Demo account connects & reconciles BOT / MANUAL / OTHER_EA positions
     demo_mt5 = _FakeMT5(trade_mode=_FakeMT5.ACCOUNT_TRADE_MODE_DEMO, margin_mode=_FakeMT5.ACCOUNT_MARGIN_MODE_NETTING)
