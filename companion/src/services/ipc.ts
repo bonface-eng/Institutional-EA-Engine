@@ -607,9 +607,9 @@ export const controlClient = {
     callControl<{ success: boolean; message: string; state: string; pid?: number; adopted?: boolean }>(
       "POST",
       "/api/engine/start",
-      dryRun === undefined ? {} : { dry_run: dryRun }
+      dryRun === undefined ? { confirmed: true } : { dry_run: dryRun, confirmed: true }
     ),
-  stopEngine: () => callControl<{ success: boolean; message: string; state: string }>("POST", "/api/engine/stop", {}),
+  stopEngine: () => callControl<{ success: boolean; message: string; state: string }>("POST", "/api/engine/stop", { confirmed: true }),
   pauseEntries: () => callControl<{ success: boolean; message: string; state: string }>("POST", "/api/engine/pause", {}),
   resumeEntries: () => callControl<{ success: boolean; message: string; state: string }>("POST", "/api/engine/resume", {}),
   clearEmergencyStop: (confirmed = false) =>
