@@ -218,7 +218,10 @@ class ControlServiceContext:
                 ),
             },
         ]
-        overall = "HEALTHY" if all(c["status"] == "PASS" for c in checks[:4]) else "DEGRADED"
+        required_checks = {"control_service", "mt5_connection", "demo_mode", "symbols", "ea_source"}
+        overall = "HEALTHY" if all(
+            check["status"] == "PASS" for check in checks if check["id"] in required_checks
+        ) else "DEGRADED"
         return {
             "status": overall,
             "checked_at": datetime.now(timezone.utc).isoformat(),
