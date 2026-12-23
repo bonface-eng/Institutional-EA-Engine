@@ -117,9 +117,10 @@ export function deriveTopBarControlState(params: {
 
   const acc = status.mt5?.account;
   const hasAccount = Number(acc?.account_number || 0) > 0;
-  const demoVerified = hasAccount
-    ? Boolean(acc?.demo_verified) && String(acc?.trade_mode || "").toUpperCase() === "DEMO"
-    : true;
+  const demoVerified =
+    hasAccount &&
+    Boolean(acc?.demo_verified) &&
+    String(acc?.trade_mode || "").toUpperCase() === "DEMO";
 
   const eng = status.engine;
   const stopFlag = Boolean(eng?.stop_flag_active ?? eng?.stop_flag_present ?? false);
