@@ -229,7 +229,7 @@ class EngineController:
         elif self.engine_state not in ("STARTING", "ERROR"):
             self.engine_state = "STOPPED"
 
-    def start_engine(self, dry_run: Optional[bool] = None) -> Dict[str, Any]:
+    def start_engine(self, dry_run: Optional[bool] = None, require_demo: bool = False) -> Dict[str, Any]:
         """Starts the Bridge Server and single Trading Engine process safely and idempotently."""
         with self._lock:
             self.events.log("ENGINE", "INFO", "[START_TRACE] Hop 1: Checking safety locks and MT5 connection readiness.")
@@ -262,8 +262,17 @@ class EngineController:
             use_dry_run = (op_mode in ("DRY_RUN", "OBSERVE")) if dry_run is None else dry_run
             acc = snap.get("account", {})
 
+            if require_demo and (
+                not acc.get("account_number")
+                or acc.get("demo_verified") is not True
+                or str(acc.get("trade_mode", "")).upper() != "DEMO"
+            ):
+                msg = "Safety Lock: Web Start requires a connected MT5 account positively verified as DEMO."
+                self.events.log("ENGINE", "ERROR", msg)
+                return {"success": False, "message": msg, "state": self.engine_state}
+
             if op_mode in ("DEMO_SCALPING", "DEMO_FAST", "DEMO_MANUAL_ASSIST", "BTCUSD_DEMO_SAMPLE_MODE") and not use_dry_run:
-                if acc.get("account_number") and not acc.get("demo_verified", False):
+                if acc.get("demo_verified") is not True:
                     msg = "Safety Lock: Connected MT5 account is not verified as DEMO. Switch to a DEMO account."
                     return {"success": False, "message": msg, "state": self.engine_state}
                 if acc.get("netting_observe_only", False):
