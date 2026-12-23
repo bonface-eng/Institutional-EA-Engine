@@ -214,7 +214,10 @@ def test_control_service_health_selfcheck_candles_and_controls_mock_mt5(tmp_path
         assert by_id["mt5_connection"]["status"] == "PASS"
         assert by_id["demo_mode"]["status"] == "PASS"
         assert by_id["symbols"]["status"] == "PASS"
-        assert by_id["ea_source"]["status"] == "PASS"
+        # This repository currently has no committed .mq5 EA source; self-check must report it honestly.
+        assert by_id["ea_source"]["status"] == "FAIL"
+        assert "missing" in by_id["ea_source"]["detail"].lower()
+        assert sc["status"] == "DEGRADED"
 
         # 5. Pause, Resume, Stop, Close All (mock MT5)
         for endpoint, body in [
@@ -309,6 +312,7 @@ def test_ipc_and_http_route_contracts() -> None:
     called_routes = set(re.findall(r'callControl(?:<[^>]+>)?\(\s*"(?:GET|POST)"\s*,\s*["`]([^"`?]+)', ipc_ts_src))
     # Also catch template literal routes like `/api/market/candles?...`
     called_routes |= set(re.findall(r'`(/api/[a-zA-Z0-9/_-]+)\?', ipc_ts_src))
+    called_routes = {re.sub(r"\$\{[^}]+\}", "", route) for route in called_routes}
     server_routes = set(re.findall(r'path\s*(?:==|\.startswith\()\s*"(/api/[a-zA-Z0-9/_-]+)"', server_py_src))
     missing_routes = {r for r in called_routes if r.startswith("/api/")} - server_routes
     assert not missing_routes, f"ipc.ts calls HTTP routes missing in server.py: {missing_routes}"
