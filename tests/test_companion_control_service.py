@@ -402,3 +402,126 @@ def test_read_only_monitoring_mode_disables_mutations_and_never_connects_mt5(tmp
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_web_operator_mode_scopes_account_and_allows_only_four_confirmed_controls(tmp_path: Path):
+    server, ctx = build_control_server(
+        project_root=PROJECT_ROOT,
+        host="127.0.0.1",
+        port=0,
+        data_dir=tmp_path,
+        token="web-operator-test-token",
+        enable_telegram_polling=False,
+        operator_control_mode=True,
+        operator_account_id="primary-demo-mt5",
+    )
+    port = server.server_address[1]
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+
+    calls = []
+    ctx.engine.start_engine = lambda require_demo=False: (
+        calls.append(("start", require_demo)) or {"success": True, "message": "started", "state": "RUNNING"}
+    )
+    ctx.engine.stop_engine = lambda: (
+        calls.append(("stop",)) or {"success": True, "message": "stopped", "state": "STOPPED"}
+    )
+    ctx.engine.pause_entries = lambda: (
+        calls.append(("pause",)) or {"success": True, "message": "paused", "state": "PAUSED"}
+    )
+    ctx.engine.resume_entries = lambda: (
+        calls.append(("resume",)) or {"success": True, "message": "resumed", "state": "RUNNING"}
+    )
+
+    def send(path: str, payload: dict, scoped: bool = True):
+        headers = {
+            "Authorization": "Bearer web-operator-test-token",
+            "Content-Type": "application/json",
+        }
+        if scoped:
+            headers["X-IEA-Account-Id"] = "primary-demo-mt5"
+            headers["X-IEA-Operator-User-Id"] = "3bd74c87-d3b9-44dc-9f98-dcabfcf2e5fe"
+        request = urllib.request.Request(
+            f"http://127.0.0.1:{port}{path}",
+            data=json.dumps(payload).encode("utf-8"),
+            headers=headers,
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=5) as response:
+                return response.status, json.loads(response.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            return exc.code, json.loads(exc.read().decode("utf-8"))
+
+    try:
+        assert ctx.operator_control_mode is True
+        assert ctx.operator_account_id == "primary-demo-mt5"
+
+        status, body = send("/api/engine/start", {"confirmed": True}, scoped=False)
+        assert status == 401
+        assert body["error"] == "Unauthorized: invalid session token or account scope"
+
+        status, body = send("/api/engine/start", {"confirmed": False})
+        assert status == 400
+        assert body["error"] == "CONFIRMATION_REQUIRED"
+
+        status, body = send("/api/mt5/connect", {})
+        assert status == 405
+        assert body["error"] == "OPERATOR_CONTROL_ALLOWLIST_ENFORCED"
+
+        for action, expected_state in (
+            ("start", "RUNNING"),
+            ("stop", "STOPPED"),
+            ("pause", "PAUSED"),
+            ("resume", "RUNNING"),
+        ):
+            payload = {"confirmed": True} if action in ("start", "stop") else {}
+            status, body = send(f"/api/engine/{action}", payload)
+            assert status == 200
+            assert body["success"] is True
+            assert body["state"] == expected_state
+
+        assert calls == [
+            ("start", True),
+            ("stop",),
+            ("pause",),
+            ("resume",),
+        ]
+        audit = ctx.repo.get_audit_logs(limit=20)
+        web_actions = {row["action"] for row in audit if str(row.get("action", "")).startswith("WEB_ENGINE_")}
+        assert web_actions == {
+            "WEB_ENGINE_START",
+            "WEB_ENGINE_STOP",
+            "WEB_ENGINE_PAUSE",
+            "WEB_ENGINE_RESUME",
+        }
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_web_start_requires_a_real_verified_demo_account(tmp_path: Path):
+    config_dir = _copy_config_dir(tmp_path)
+    repo = CompanionRepository(tmp_path / "demo-lock.sqlite")
+    events = EventBus()
+    config_service = ConfigurationService(config_dir, repo)
+    mt5_sync = MT5SyncService(repo=repo, events=events, mt5_module=_FakeMT5())
+    mt5_sync.get_snapshot = lambda: {
+        "connection_status": "CONNECTED",
+        "account": {
+            "account_number": 0,
+            "trade_mode": "UNKNOWN",
+            "demo_verified": False,
+        },
+    }
+    controller = EngineController(
+        project_root=PROJECT_ROOT,
+        repo=repo,
+        events=events,
+        config_service=config_service,
+        mt5_sync=mt5_sync,
+        data_dir=tmp_path,
+    )
+    result = controller.start_engine(require_demo=True)
+    assert result["success"] is False
+    assert "verified as DEMO" in result["message"]
