@@ -92,6 +92,17 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Disable MT5 auto-connect/sync, Telegram polling, and all Companion API mutations",
     )
     parser.add_argument(
+        "--operator-control-mode",
+        action="store_true",
+        default=os.environ.get("IEA_OPERATOR_CONTROL_MODE", "").strip().lower() in {"1", "true", "yes"},
+        help="Enable only authenticated, account-scoped Start/Stop/Pause/Resume web commands; all other POST routes remain blocked",
+    )
+    parser.add_argument(
+        "--operator-account-id",
+        default=os.environ.get("IEA_OPERATOR_ACCOUNT_ID", ""),
+        help="Opaque account scope identifier that must match the Vercel gateway header",
+    )
+    parser.add_argument(
         "--token",
         default=os.environ.get("MT5_COMPANION_TOKEN", ""),
         help="Optional explicit session token (prefer MT5_COMPANION_TOKEN env var)",
@@ -119,8 +130,10 @@ def main(argv: list[str] | None = None) -> int:
         port=args.port,
         token=args.token or None,
         data_dir=resolved_data_dir,
-        enable_telegram_polling=not args.read_only_monitoring,
+        enable_telegram_polling=not args.read_only_monitoring and not args.operator_control_mode,
         read_only_monitoring=args.read_only_monitoring,
+        operator_control_mode=args.operator_control_mode,
+        operator_account_id=args.operator_account_id,
     )
     ctx.events.log("CONTROL_SERVICE", "INFO", f"Institutional EA Control Service listening on http://{args.host}:{args.port}")
     logger.info("Control Service bound and listening on http://%s:%s", args.host, args.port)
@@ -167,6 +180,8 @@ def main(argv: list[str] | None = None) -> int:
     if not args.read_only_monitoring:
         sync_thread = threading.Thread(target=_sync_loop, daemon=True, name="mt5-sync-loop")
         sync_thread.start()
+        if args.operator_control_mode:
+            logger.info("OPERATOR CONTROL MODE: MT5 monitoring stays connected; only Start/Stop/Pause/Resume are accepted over the scoped web gateway; Telegram polling is disabled")
     else:
         logger.info("READ-ONLY MONITORING MODE: MT5 auto-connect/sync and Telegram polling are disabled; API mutations are rejected")
 
