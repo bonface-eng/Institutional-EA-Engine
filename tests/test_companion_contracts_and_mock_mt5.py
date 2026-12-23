@@ -309,6 +309,6 @@ def test_ipc_and_http_route_contracts() -> None:
     called_routes = set(re.findall(r'callControl(?:<[^>]+>)?\(\s*"(?:GET|POST)"\s*,\s*["`]([^"`?]+)', ipc_ts_src))
     # Also catch template literal routes like `/api/market/candles?...`
     called_routes |= set(re.findall(r'`(/api/[a-zA-Z0-9/_-]+)\?', ipc_ts_src))
-    server_routes = set(re.findall(r'path\s*==\s*"(/api/[a-zA-Z0-9/_-]+)"', server_py_src))
+    server_routes = set(re.findall(r'path\s*(?:==|\.startswith\()\s*"(/api/[a-zA-Z0-9/_-]+)"', server_py_src))
     missing_routes = {r for r in called_routes if r.startswith("/api/")} - server_routes
     assert not missing_routes, f"ipc.ts calls HTTP routes missing in server.py: {missing_routes}"
