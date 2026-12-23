@@ -19,7 +19,7 @@ on:
       - ".github/workflows/companion-python-tests.yml"
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   companion-safety:
@@ -46,20 +46,6 @@ jobs:
         run: npm test --prefix companion
       - name: Install Companion web build dependencies
         run: npm install --prefix companion --ignore-scripts --no-audit --no-fund
-      - name: Persist regenerated Companion lockfile
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
-        env:
-          BRANCH_NAME: ${{ github.head_ref }}
-        run: |
-          if git diff --quiet -- companion/package-lock.json; then
-            echo "Companion lockfile is already current."
-            exit 0
-          fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add companion/package-lock.json
-          git commit -m "build: refresh Companion npm lockfile"
-          git push origin "HEAD:${BRANCH_NAME}"
       - name: Build Companion web dashboard from source
         run: npm run build --prefix companion
         env:
