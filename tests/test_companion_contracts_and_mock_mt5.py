@@ -242,13 +242,12 @@ def test_control_service_health_selfcheck_candles_and_controls_mock_mt5(tmp_path
             base_url, "POST", "/api/mt5/deploy-ea", token=token,
             body={"data_folder": str(mt5_data), "compile": False},
         )
-        assert d_code == 200
-        assert d_res["success"] is True
-        assert d_res["backup_dir"] is not None
-        assert Path(d_res["backup_dir"]).exists()
-        assert (mt5_data / "MQL5" / "Sounds" / "signal.wav").exists()
-        assert d_res["settings_check"]["allow_algo_trading"] is True
-        assert d_res["chart_attachment"]["automated"] is False
+        # No .mq5 source is committed in this repository, so deployment must fail closed.
+        assert d_code == 400
+        assert d_res["success"] is False
+        assert "source" in json.dumps(d_res).lower()
+        assert (experts / "PythonBridgeEA.mq5").read_text(encoding="utf-8") == "// old version"
+        assert not (mt5_data / "MQL5" / "Sounds" / "signal.wav").exists()
 
         # 7. Disconnected MT5 candle status_reason & last_error
         fake_mt5.connected = False
