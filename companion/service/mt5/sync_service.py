@@ -561,7 +561,7 @@ class MT5SyncService:
                     "free_margin": round(float(acc_obj.free_margin), 2),
                     "margin_level": round(float(acc_obj.margin_level), 2),
                     "leverage": int(acc_obj.leverage),
-                    "trade_mode": str(acc_obj.trade_mode).upper(),
+                    "trade_mode": "DEMO" if demo_verified else str(acc_obj.trade_mode).upper(),
                     "margin_mode_str": getattr(acc_obj, "margin_mode_str", "HEDGING"),
                     "demo_verified": demo_verified,
                     "netting_observe_only": netting_obs,
