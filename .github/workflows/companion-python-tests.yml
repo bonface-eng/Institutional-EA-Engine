@@ -42,10 +42,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Install Companion web build dependencies
-        run: npm install --prefix companion --ignore-scripts --no-audit --no-fund
       - name: Run Companion frontend tests
         run: npm test --prefix companion
+      - name: Install Companion web build dependencies
+        run: npm install --prefix companion --ignore-scripts --no-audit --no-fund
       - name: Build Companion web dashboard from source
         run: npm run build --prefix companion
         env:
