@@ -4,7 +4,7 @@
 
 This gateway exposes only approved GET endpoints from one authenticated Companion instance. It does not expose the Companion port, accepts no POST/PUT/PATCH/DELETE requests, and is bound to loopback. Do not start the trading engine or MT5 as part of this gateway installation. Keep execution in DEMO with live trading disabled, and do not attach the current unreviewed EA.
 
-The first release deliberately binds one configured Supabase trading_accounts.id to one Companion port. The Vercel API rejects users with zero or multiple active trading accounts until an explicit account selector and multi-instance routing are implemented.
+The first release deliberately binds one configured Supabase trading_accounts.id to one Companion port. The Vercel API rejects users with zero or multiple active trading accounts until an explicit account selector and multi-instance routing are implemented. Provision the matching `trading_accounts` row and verify its owner before enabling the gateway.
 
 ## Required account environment
 
@@ -20,7 +20,7 @@ Generate secrets on the VPS with openssl rand -hex 32. Never commit the resultin
 
 ## Companion monitoring-only startup (required for dashboard-only VPS)
 
-For a read-only dashboard deployment, start the Companion with `--read-only-monitoring` (or set `IEA_READ_ONLY_MONITORING=1`). This mode disables the MT5 auto-connect/synchronization loop, disables Telegram command polling, skips the background update-checker thread, and rejects POST/PUT/PATCH/DELETE requests with HTTP 405 at the Companion API itself. Keep the service bound to `127.0.0.1`; do not expose port 8765. The public gateway remains a separate allowlisted GET-only layer.
+For a read-only dashboard deployment, start the Companion with `--read-only-monitoring` (or set `IEA_READ_ONLY_MONITORING=1`). This mode **keeps the MT5 auto-connect and read synchronization loop active**, disables Telegram command polling, and rejects POST/PUT/PATCH/DELETE requests with HTTP 405 at the Companion API itself. It is monitoring-only, not disconnected. Keep the Companion bound to `127.0.0.1`; do not expose port 8765. The public gateway remains a separate allowlisted GET-only layer. Run the MT5 terminal in a verified DEMO account for account snapshots and candle reads; do not attach an EA or start order-execution services for this dashboard-only deployment.
 
 Example command (run as the dedicated account service user, with its protected environment file loaded):
 
@@ -28,7 +28,7 @@ Example command (run as the dedicated account service user, with its protected e
 python -m companion.service.main --host 127.0.0.1 --port 8765 --project-root /opt/institutional-ea/app/engine --data-dir /var/lib/institutional-ea/demo --read-only-monitoring
 ```
 
-Do not start the MT5, engine, bridge, or EA systemd units for this monitoring-only objective.
+Start only the account-scoped MT5 terminal/Companion services needed for read access. Do not start the strategy execution engine, trading bridge command path, or EA. Confirm the terminal is DEMO and that the Companion reports `CONNECTED` before expecting account or candle data.
 
 ## Install after account provisioning
 
