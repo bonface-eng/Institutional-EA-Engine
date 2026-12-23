@@ -57,12 +57,16 @@ class ControlServiceContext:
         host: str = "127.0.0.1",
         port: int = 8765,
         read_only_monitoring: bool = False,
+        operator_control_mode: bool = False,
+        operator_account_id: Optional[str] = None,
     ):
         self.project_root = Path(project_root)
         self.data_dir = Path(data_dir) if data_dir else self.project_root
         self.host = host
         self.port = int(port)
         self.read_only_monitoring = bool(read_only_monitoring)
+        self.operator_control_mode = bool(operator_control_mode)
+        self.operator_account_id = str(operator_account_id or "").strip()
         self.started_at = time.time()
         self.repo = repo
         self.auth = auth
@@ -252,7 +256,15 @@ def create_request_handler(ctx: ControlServiceContext):
 
         def _is_authorized(self, query: Dict[str, list[str]]) -> bool:
             q_tok = query.get("token", [None])[0]
-            return ctx.auth.verify_request(self.headers, query_token=q_tok)
+            if not ctx.auth.verify_request(self.headers, query_token=q_tok):
+                return False
+            if not ctx.operator_control_mode:
+                return True
+            origin = self.headers.get("Origin") or self.headers.get("origin") or ""
+            if origin.startswith(("file://", "app://", "http://localhost", "http://127.0.0.1")):
+                return True
+            supplied_account_id = self.headers.get("X-IEA-Account-Id") or self.headers.get("x-iea-account-id") or ""
+            return bool(ctx.operator_account_id and supplied_account_id == ctx.operator_account_id)
 
         def do_GET(self) -> None:
             parsed = urlparse(self.path)
@@ -483,21 +495,66 @@ def create_request_handler(ctx: ControlServiceContext):
                 self._send_json(404, {"error": f"Unknown endpoint: {path}"})
 
         def do_POST(self) -> None:
-            if ctx.read_only_monitoring:
-                self._send_json(405, {"error": "READ_ONLY_MONITORING_ENFORCED"})
-                return
             parsed = urlparse(self.path)
             path = parsed.path
             query = parse_qs(parsed.query)
 
+            if ctx.read_only_monitoring:
+                self._send_json(405, {"error": "READ_ONLY_MONITORING_ENFORCED"})
+                return
+            operator_actions = {
+                "/api/engine/start",
+                "/api/engine/stop",
+                "/api/engine/pause",
+                "/api/engine/resume",
+            }
+            if ctx.operator_control_mode and path not in operator_actions:
+                self._send_json(405, {"error": "OPERATOR_CONTROL_ALLOWLIST_ENFORCED"})
+                return
+
             if not self._is_authorized(query):
-                self._send_json(401, {"error": "Unauthorized: invalid or missing session token"})
+                self._send_json(401, {"error": "Unauthorized: invalid session token or account scope"})
                 return
 
             try:
                 body = self._read_json_body()
             except Exception as exc:
                 self._send_json(400, {"error": f"Invalid JSON body: {exc}"})
+                return
+
+            if ctx.operator_control_mode:
+                if path in ("/api/engine/start", "/api/engine/stop") and body.get("confirmed") is not True:
+                    self._send_json(400, {"error": "CONFIRMATION_REQUIRED"})
+                    return
+
+                if path == "/api/engine/start":
+                    result = ctx.engine.start_engine(require_demo=True)
+                    action = "WEB_ENGINE_START"
+                elif path == "/api/engine/stop":
+                    result = ctx.engine.stop_engine()
+                    action = "WEB_ENGINE_STOP"
+                elif path == "/api/engine/pause":
+                    result = ctx.engine.pause_entries()
+                    action = "WEB_ENGINE_PAUSE"
+                else:
+                    result = ctx.engine.resume_entries()
+                    action = "WEB_ENGINE_RESUME"
+
+                operator_id = self.headers.get("X-IEA-Operator-User-Id") or "supabase-operator"
+                if not re.fullmatch(r"[0-9a-fA-F-]{36}", operator_id):
+                    operator_id = "supabase-operator"
+                safe_state = str(result.get("state") or "UNKNOWN")
+                details = f"action={path}; success={bool(result.get('success'))}; resulting_state={safe_state}"
+                try:
+                    ctx.repo.record_audit(operator_id, action, "WebOperatorGateway", details)
+                except Exception:
+                    pass
+                ctx.events.log(
+                    "WEB_OPERATOR",
+                    "INFO" if result.get("success") else "WARNING",
+                    f"{action} result: success={bool(result.get('success'))}, state={safe_state}",
+                )
+                self._send_json(200, result)
                 return
 
             if path == "/api/engine/start":
@@ -729,8 +786,16 @@ def build_control_server(
     enable_telegram_polling: bool = False,
     data_dir: Optional[str | Path] = None,
     read_only_monitoring: bool = False,
+    operator_control_mode: bool = False,
+    operator_account_id: Optional[str] = None,
 ) -> tuple[ThreadingHTTPServer, ControlServiceContext]:
     bind_host = LocalAuthManager.validate_bind_host(host)
+    operator_control_mode = bool(operator_control_mode)
+    operator_account_id = str(operator_account_id or os.environ.get("IEA_OPERATOR_ACCOUNT_ID", "")).strip()
+    if operator_control_mode and read_only_monitoring:
+        raise ValueError("IEA_OPERATOR_CONTROL_MODE cannot be combined with IEA_READ_ONLY_MONITORING")
+    if operator_control_mode and not re.fullmatch(r"[A-Za-z0-9_-]{3,80}", operator_account_id):
+        raise ValueError("IEA_OPERATOR_ACCOUNT_ID must be set to a 3-80 character account scope identifier")
     root = Path(project_root)
     writable_root = Path(data_dir) if data_dir else root
     repo = CompanionRepository(db_path or (writable_root / "data" / "companion_control.db"))
@@ -798,6 +863,8 @@ def build_control_server(
         host=bind_host,
         port=int(port),
         read_only_monitoring=read_only_monitoring,
+        operator_control_mode=operator_control_mode,
+        operator_account_id=operator_account_id,
     )
     handler = create_request_handler(ctx)
     server = ThreadingHTTPServer((bind_host, int(port)), handler)
