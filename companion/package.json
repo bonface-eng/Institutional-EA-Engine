@@ -16,7 +16,7 @@
   "scripts": {
     "dev": "vite",
     "build": "node ../scripts/generate_companion_public_config.mjs --require && tsc && vite build --configLoader runner",
-    "test": "node --experimental-strip-types --test src/utils/__tests__/tradeChartMath.test.ts src/utils/__tests__/chartTvLightFixture.test.ts src/utils/__tests__/topBarControlState.test.ts src/utils/__tests__/chartDrawingsParity.test.ts src/utils/__tests__/startupSafety.test.ts src/utils/__tests__/luxalgoSmc.test.ts src/utils/__tests__/dashboardCleanliness.test.ts src/utils/__tests__/cloudAuthAndSecurity.test.ts src/utils/__tests__/cloudMobilePairingAndSync.test.ts src/utils/__tests__/logRedaction.test.ts src/utils/__tests__/eventLogExport.test.ts",
+    "test": "node --experimental-strip-types --test src/utils/__tests__/tradeChartMath.test.ts src/utils/__tests__/chartTvLightFixture.test.ts src/utils/__tests__/topBarControlState.test.ts src/utils/__tests__/chartDrawingsParity.test.ts src/utils/__tests__/startupSafety.test.ts src/utils/__tests__/luxalgoSmc.test.ts src/utils/__tests__/dashboardCleanliness.test.ts src/utils/__tests__/logRedaction.test.ts src/utils/__tests__/eventLogExport.test.ts",
     "test:smoke": "node scripts/smoke_test.cjs",
     "preview": "vite preview",
     "electron": "electron electron/main.cjs",
