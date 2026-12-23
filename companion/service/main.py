@@ -89,7 +89,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--read-only-monitoring",
         action="store_true",
         default=os.environ.get("IEA_READ_ONLY_MONITORING", "").strip().lower() in {"1", "true", "yes"},
-        help="Disable MT5 auto-connect/sync, Telegram polling, and all Companion API mutations",
+        help="Keep MT5 monitoring sync active; disable Telegram polling and all Companion API mutations",
     )
     parser.add_argument(
         "--token",
@@ -163,12 +163,13 @@ def main(argv: list[str] | None = None) -> int:
                 ctx.events.log("MT5", "WARNING", f"Background sync error: {exc}")
                 stop_event.wait(5.0)
 
-    sync_thread = None
-    if not args.read_only_monitoring:
-        sync_thread = threading.Thread(target=_sync_loop, daemon=True, name="mt5-sync-loop")
-        sync_thread.start()
-    else:
-        logger.info("READ-ONLY MONITORING MODE: MT5 auto-connect/sync and Telegram polling are disabled; API mutations are rejected")
+    # Monitoring is read-only, not disconnected: keep the same background MT5
+    # synchronization loop active in both modes. Mutation rejection is enforced
+    # independently by the API context; Telegram polling remains disabled above.
+    sync_thread = threading.Thread(target=_sync_loop, daemon=True, name="mt5-sync-loop")
+    sync_thread.start()
+    if args.read_only_monitoring:
+        logger.info("READ-ONLY MONITORING MODE: MT5 auto-connect/sync enabled; Telegram polling disabled; API mutations rejected")
 
     try:
         server.serve_forever(poll_interval=0.5)
