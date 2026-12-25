@@ -1,5 +1,13 @@
 # Secure read-only VPS gateway
 
+## Hostname responsibilities
+
+- `www.institutionalea.com` is the public frontend.
+- `api.institutionalea.com` is the central Vercel API. It verifies Supabase identity, entitlement and account ownership before calling the VPS.
+- `mt5-api.institutionalea.com` is this VPS read-only gateway. It accepts only the server-to-server key and account ID from the central API; it is never called directly by browser code.
+
+DNS for `mt5-api.institutionalea.com` must resolve to the Contabo VPS public IP. Do not point `api.institutionalea.com` at this VPS.
+
 ## Scope and safety
 
 This gateway exposes only approved GET endpoints from one authenticated Companion instance. It does not expose the Companion port, accepts no POST/PUT/PATCH/DELETE requests, and is bound to loopback. Do not start the trading engine or MT5 as part of this gateway installation. Keep execution in DEMO with live trading disabled, and do not attach the current unreviewed EA.
@@ -34,18 +42,18 @@ Start only the account-scoped MT5 terminal/Companion services needed for read ac
 
 1. Confirm the Companion service is already configured for this account, listens only on 127.0.0.1:<MT5_CONTROL_PORT>, and uses the same MT5_COMPANION_TOKEN.
 2. Install deploy/systemd/institutional-ea-public-gateway@.service into /etc/systemd/system/.
-3. Install deploy/nginx/api.institutionalea.com.conf.example as the Nginx site for api.institutionalea.com.
+3. Install deploy/nginx/mt5-api.institutionalea.com.conf.example as the Nginx site for mt5-api.institutionalea.com.
 4. Validate Nginx with sudo nginx -t, reload only after it passes, and enable the gateway instance only after the account env file and Companion service are verified.
 5. Permit inbound TCP 80/443 only. Never open ports 8765 or 8766 to the internet.
-6. After DNS resolves to this VPS and the HTTP proxy responds correctly, issue TLS with Certbot for api.institutionalea.com; then enforce HTTPS.
+6. After DNS resolves to this VPS and the HTTP proxy responds correctly, issue TLS with Certbot for mt5-api.institutionalea.com; then enforce HTTPS.
 
-## Vercel server environment
+## Central API (Vercel) server environment
 
 Set these as server-side environment variables (Production and Preview only if required):
 
 - SUPABASE_URL=https://<project-ref>.supabase.co
 - SUPABASE_ANON_KEY=<publishable-or-legacy-anon-key>
-- VPS_ENGINE_BASE_URL=https://api.institutionalea.com
+- VPS_ENGINE_BASE_URL=https://mt5-api.institutionalea.com
 - VPS_ENGINE_API_KEY=<same secret as VPS_ENGINE_API_KEY in the account env file>
 
 Do not set SUPABASE_SERVICE_ROLE_KEY for this integration. The Vercel function verifies the bearer token with Supabase Auth and queries trading_accounts using the user's own token so RLS applies.
@@ -58,7 +66,7 @@ Every request must include both Authorization: Bearer <VPS_ENGINE_API_KEY> and X
 
 ## Acceptance tests before using real account data
 
-- Unauthenticated request to https://api.institutionalea.com/api/status is rejected.
+- Unauthenticated request to https://mt5-api.institutionalea.com/api/status without the VPS key is rejected.
 - Wrong X-IEA-Account-Id is rejected.
 - Every mutation method returns HTTP 405.
 - A request to /api/engine/start returns HTTP 404.
