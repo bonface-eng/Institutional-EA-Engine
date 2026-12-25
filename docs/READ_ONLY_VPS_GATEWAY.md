@@ -47,6 +47,43 @@ Start only the account-scoped MT5 terminal/Companion services needed for read ac
 5. Permit inbound TCP 80/443 only. Never open ports 8765 or 8766 to the internet.
 6. After DNS resolves to this VPS and the HTTP proxy responds correctly, issue TLS with Certbot for mt5-api.institutionalea.com; then enforce HTTPS.
 
+## Safe Nginx hostname migration
+
+The previous deployment may have an enabled Nginx site named `api.institutionalea.com`. Back it up before changing anything. Do not overwrite it until the new DNS/Vercel ownership has been planned.
+
+Example commands (adjust the checkout path only if the engine repository is installed elsewhere):
+
+```bash
+sudo cp -a /etc/nginx/sites-available/api.institutionalea.com /root/api.institutionalea.com.pre-migration.bak 2>/dev/null || true
+sudo install -m 0644 /opt/institutional-ea/app/engine/deploy/nginx/mt5-api.institutionalea.com.conf.example /etc/nginx/sites-available/mt5-api.institutionalea.com
+sudo ln -sfn /etc/nginx/sites-available/mt5-api.institutionalea.com /etc/nginx/sites-enabled/mt5-api.institutionalea.com
+sudo nginx -t
+```
+
+Only after `nginx -t` succeeds, reload Nginx:
+
+```bash
+sudo systemctl reload nginx
+```
+
+Once `mt5-api.institutionalea.com` resolves to this VPS and HTTP routing works, issue its certificate:
+
+```bash
+sudo certbot --nginx -d mt5-api.institutionalea.com
+sudo nginx -t && sudo systemctl reload nginx
+```
+
+After confirming the Vercel project has claimed `api.institutionalea.com` and its DNS record points to Vercel, disable the old VPS Nginx site for that hostname (keep the backup):
+
+```bash
+if [ -L /etc/nginx/sites-enabled/api.institutionalea.com ]; then
+  sudo rm /etc/nginx/sites-enabled/api.institutionalea.com
+fi
+sudo nginx -t && sudo systemctl reload nginx
+```
+
+Do not remove or rename the VPS gateway service, Companion service, account environment files, or MT5 terminal data as part of this hostname migration. Do not expose ports 8765 or 8766.
+
 ## Central API (Vercel) server environment
 
 Set these as server-side environment variables (Production and Preview only if required):
