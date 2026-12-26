@@ -1,9 +1,10 @@
-# Install as /etc/nginx/sites-available/api.institutionalea.com
-# Keep Companion (8765) and gateway (8766) bound to loopback only.
+# Install as /etc/nginx/sites-available/mt5-api.institutionalea.com
+# The central API hostname api.institutionalea.com belongs to Vercel.
+# Keep Companion (8765) and this gateway (8766) bound to loopback only.
 server {
     listen 80;
     listen [::]:80;
-    server_name api.institutionalea.com;
+    server_name mt5-api.institutionalea.com;
 
     location ^~ /.well-known/acme-challenge/ {
         root /var/www/html;
