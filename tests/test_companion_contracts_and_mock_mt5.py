@@ -214,7 +214,10 @@ def test_control_service_health_selfcheck_candles_and_controls_mock_mt5(tmp_path
         assert by_id["mt5_connection"]["status"] == "PASS"
         assert by_id["demo_mode"]["status"] == "PASS"
         assert by_id["symbols"]["status"] == "PASS"
-        assert by_id["ea_source"]["status"] == "PASS"
+        # This repository currently has no committed .mq5 EA source; self-check must report it honestly.
+        assert by_id["ea_source"]["status"] == "FAIL"
+        assert "missing" in by_id["ea_source"]["detail"].lower()
+        assert sc["status"] == "DEGRADED"
 
         # 5. Pause, Resume, Stop, Close All (mock MT5)
         for endpoint, body in [
@@ -239,13 +242,12 @@ def test_control_service_health_selfcheck_candles_and_controls_mock_mt5(tmp_path
             base_url, "POST", "/api/mt5/deploy-ea", token=token,
             body={"data_folder": str(mt5_data), "compile": False},
         )
-        assert d_code == 200
-        assert d_res["success"] is True
-        assert d_res["backup_dir"] is not None
-        assert Path(d_res["backup_dir"]).exists()
-        assert (mt5_data / "MQL5" / "Sounds" / "signal.wav").exists()
-        assert d_res["settings_check"]["allow_algo_trading"] is True
-        assert d_res["chart_attachment"]["automated"] is False
+        # No .mq5 source is committed in this repository, so deployment must fail closed.
+        assert d_code == 400
+        assert d_res["success"] is False
+        assert "source" in json.dumps(d_res).lower()
+        assert (experts / "PythonBridgeEA.mq5").read_text(encoding="utf-8") == "// old version"
+        assert not (mt5_data / "MQL5" / "Sounds" / "signal.wav").exists()
 
         # 7. Disconnected MT5 candle status_reason & last_error
         fake_mt5.connected = False
@@ -309,6 +311,7 @@ def test_ipc_and_http_route_contracts() -> None:
     called_routes = set(re.findall(r'callControl(?:<[^>]+>)?\(\s*"(?:GET|POST)"\s*,\s*["`]([^"`?]+)', ipc_ts_src))
     # Also catch template literal routes like `/api/market/candles?...`
     called_routes |= set(re.findall(r'`(/api/[a-zA-Z0-9/_-]+)\?', ipc_ts_src))
-    server_routes = set(re.findall(r'path\s*==\s*"(/api/[a-zA-Z0-9/_-]+)"', server_py_src))
+    called_routes = {re.sub(r"\$\{[^}]+\}", "", route) for route in called_routes}
+    server_routes = set(re.findall(r'path\s*(?:==|\.startswith\()\s*"(/api/[a-zA-Z0-9/_-]+)"', server_py_src))
     missing_routes = {r for r in called_routes if r.startswith("/api/")} - server_routes
     assert not missing_routes, f"ipc.ts calls HTTP routes missing in server.py: {missing_routes}"

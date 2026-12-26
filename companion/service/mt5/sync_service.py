@@ -39,6 +39,16 @@ COMMON_MT5_PATHS = [
 ]
 
 
+def _is_demo_trade_mode(value: Any) -> bool:
+    """Accept only an explicit MT5 DEMO mode (MetaTrader5 enum 0 or bridge label DEMO)."""
+    if isinstance(value, str):
+        return value.strip().upper() in {"DEMO", "0", "ACCOUNT_TRADE_MODE_DEMO"}
+    try:
+        return int(value) == 0
+    except (TypeError, ValueError):
+        return False
+
+
 class MT5SyncService:
     def __init__(
         self,
@@ -108,6 +118,35 @@ class MT5SyncService:
         self._previous_sl_tp: Dict[int, Tuple[float, float]] = {}
         self._trade_history_cursor_ts = 0
         self._trade_entry_deals: Dict[int, Any] = {}
+
+    def _reset_account_state(self) -> None:
+        self.account = {
+            "account_number": 0,
+            "broker": "Not Connected",
+            "currency": "USD",
+            "balance": 0.0,
+            "equity": 0.0,
+            "margin": 0.0,
+            "free_margin": 0.0,
+            "margin_level": 0.0,
+            "leverage": 100,
+            "trade_mode": "UNKNOWN",
+            "margin_mode_str": "HEDGING",
+            "demo_verified": False,
+            "netting_observe_only": False,
+            "autotrading_enabled": True,
+        }
+        self.positions = []
+        self.pending_orders = []
+        self.reconciliation_report = {
+            "status": "NOT_SYNCED",
+            "bot_owned_count": 0,
+            "manual_count": 0,
+            "other_ea_count": 0,
+            "unexpected_tickets": [],
+            "unprotected_bot_tickets": [],
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+        }
 
     def _get_mt5(self) -> Any:
         if self._mt5_override is not None:
@@ -262,15 +301,20 @@ class MT5SyncService:
                         info = mt5.account_info()
                     except Exception:
                         info = None
-                    if info is not None and int(getattr(info, "trade_mode", 0)) != 0:
-                        # Hard DEMO Lock: refuse non-demo (LIVE/CONTEST) accounts
+                    if info is None or not _is_demo_trade_mode(getattr(info, "trade_mode", None)):
+                        # Fail closed when the terminal account is missing, unknown, LIVE or CONTEST.
                         try:
                             mt5.shutdown()
                         except Exception:
                             pass
                         self.connection_status = "DISCONNECTED"
-                        self.last_error = "DEMO Lock: Non-demo MT5 account refused. Switch to a DEMO account."
-                        self.repo.record_connection_event("MT5_DIRECT", "REFUSED_NON_DEMO", self.last_error)
+                        self.last_error = (
+                            "DEMO Lock: MT5 account identity is unavailable; demo mode cannot be verified."
+                            if info is None
+                            else "DEMO Lock: Non-demo MT5 account refused. Switch to a DEMO account."
+                        )
+                        self._reset_account_state()
+                        self.repo.record_connection_event("MT5_DIRECT", "REFUSED_UNVERIFIED_OR_NON_DEMO", self.last_error)
                         self.events.log("MT5", "ERROR", self.last_error)
                         return False
                     self.connection_status = "CONNECTED"
@@ -297,14 +341,19 @@ class MT5SyncService:
                             acc_check = self.bridge.get_account()
                         except Exception:
                             acc_check = None
-                        if acc_check is not None and str(getattr(acc_check, "trade_mode", "DEMO")).upper() != "DEMO":
+                        if acc_check is None or not _is_demo_trade_mode(getattr(acc_check, "trade_mode", None)):
                             try:
                                 self.bridge.disconnect()
                             except Exception:
                                 pass
                             self.connection_status = "DISCONNECTED"
-                            self.last_error = "DEMO Lock: Non-demo MT5 account refused. Switch to a DEMO account."
-                            self.repo.record_connection_event("MT5_BRIDGE", "REFUSED_NON_DEMO", self.last_error)
+                            self.last_error = (
+                                "DEMO Lock: Bridge account identity is unavailable; demo mode cannot be verified."
+                                if acc_check is None
+                                else "DEMO Lock: Non-demo MT5 account refused. Switch to a DEMO account."
+                            )
+                            self._reset_account_state()
+                            self.repo.record_connection_event("MT5_BRIDGE", "REFUSED_UNVERIFIED_OR_NON_DEMO", self.last_error)
                             self.events.log("MT5", "ERROR", self.last_error)
                             return False
                         self.connection_status = "CONNECTED"
@@ -351,22 +400,49 @@ class MT5SyncService:
             if self.bridge.is_connected():
                 try:
                     acc_obj = self.bridge.get_account()
+                    if acc_obj is None or not _is_demo_trade_mode(getattr(acc_obj, "trade_mode", None)):
+                        raise ValueError(
+                            "DEMO Lock: Bridge account identity is unavailable or not verified as DEMO."
+                        )
                     self.broker_utc_offset_seconds = int(getattr(self.bridge, "broker_utc_offset", 0) or 0)
                     raw_positions = self.bridge.get_positions() or []
                     ord_res = self.bridge.send_request({"action": "ORDERS"})
                     if isinstance(ord_res, dict) and ord_res.get("status") == "SUCCESS":
                         raw_orders = list(ord_res.get("data", []))
                 except Exception as exc:
-                    self.last_error = str(exc)
+                    try:
+                        self.bridge.disconnect()
+                    except Exception:
+                        pass
                     self.connection_status = "DISCONNECTED"
+                    self.last_error = str(exc)
+                    self._reset_account_state()
+                    self.repo.record_connection_event("MT5_BRIDGE", "REFUSED_UNVERIFIED_OR_NON_DEMO", self.last_error)
+                    self.events.log("MT5", "ERROR", self.last_error)
+                    return self.get_snapshot()
 
             if acc_obj is None and mt5 is not None:
                 try:
                     ok, init_err = self._init_mt5(mt5, terminal_path=terminal_path)
                     if ok:
                         info = mt5.account_info()
+                        if info is None or not _is_demo_trade_mode(getattr(info, "trade_mode", None)):
+                            try:
+                                mt5.shutdown()
+                            except Exception:
+                                pass
+                            self.connection_status = "DISCONNECTED"
+                            self.last_error = (
+                                "DEMO Lock: MT5 terminal has no verifiable account; demo mode cannot be verified."
+                                if info is None
+                                else "DEMO Lock: Non-demo MT5 account refused. Switch to a DEMO account."
+                            )
+                            self._reset_account_state()
+                            self.repo.record_connection_event("MT5_DIRECT", "REFUSED_UNVERIFIED_OR_NON_DEMO", self.last_error)
+                            self.events.log("MT5", "ERROR", self.last_error)
+                            return self.get_snapshot()
                         if info is not None:
-                            trade_mode = "DEMO" if int(getattr(info, "trade_mode", 0)) == 0 else "REAL"
+                            trade_mode = "DEMO"
                             margin_mode = int(getattr(info, "margin_mode", 2))
                             broker_name = str(getattr(info, "company", "MetaTrader 5"))
                             acc_obj = AccountInfo(
@@ -440,7 +516,24 @@ class MT5SyncService:
                     self.connection_status = "DISCONNECTED"
 
             if acc_obj is not None:
-                demo_verified = str(acc_obj.trade_mode).upper() == "DEMO"
+                demo_verified = _is_demo_trade_mode(acc_obj.trade_mode)
+                if not demo_verified:
+                    self.connection_status = "DISCONNECTED"
+                    self.last_error = "DEMO Lock: Account data is not positively verified as DEMO."
+                    try:
+                        if self.bridge.is_connected():
+                            self.bridge.disconnect()
+                    except Exception:
+                        pass
+                    if mt5 is not None:
+                        try:
+                            mt5.shutdown()
+                        except Exception:
+                            pass
+                    self._reset_account_state()
+                    self.repo.record_connection_event("MT5", "REFUSED_UNVERIFIED_OR_NON_DEMO", self.last_error)
+                    self.events.log("MT5", "ERROR", self.last_error)
+                    return self.get_snapshot()
                 netting_obs = str(getattr(acc_obj, "margin_mode_str", "HEDGING")).upper() == "NETTING"
                 autotrading_enabled = True
                 if mt5 is not None and callable(getattr(mt5, "terminal_info", None)):
@@ -468,7 +561,7 @@ class MT5SyncService:
                     "free_margin": round(float(acc_obj.free_margin), 2),
                     "margin_level": round(float(acc_obj.margin_level), 2),
                     "leverage": int(acc_obj.leverage),
-                    "trade_mode": str(acc_obj.trade_mode).upper(),
+                    "trade_mode": "DEMO" if demo_verified else str(acc_obj.trade_mode).upper(),
                     "margin_mode_str": getattr(acc_obj, "margin_mode_str", "HEDGING"),
                     "demo_verified": demo_verified,
                     "netting_observe_only": netting_obs,

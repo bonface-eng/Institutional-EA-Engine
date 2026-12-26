@@ -11,7 +11,6 @@ export default defineConfig({
   resolve: {
     alias: {
       "@": path.resolve(configDir, "./src"),
-      "@institutional-ea/cloud-contract": path.resolve(configDir, "../packages/cloud-contract/src/index.ts"),
     },
   },
   base: "./",

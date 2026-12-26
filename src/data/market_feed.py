@@ -19,6 +19,7 @@ from typing import Any, Dict, List, Optional, Tuple
 DEFAULT_BROKER_SYMBOL_MAP: Dict[str, str] = {
     "XAUUSD": "XAUUSD.m",
     "BTCUSD": "BTCUSD.m",
+    "USDJPY": "USDJPY.m",
 }
 
 DEFAULT_MAX_TICK_AGE_SECONDS: float = 30.0

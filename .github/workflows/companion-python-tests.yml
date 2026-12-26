@@ -37,5 +37,18 @@ jobs:
           python -m pip install -r requirements.txt pytest
       - name: Compile Companion service modules
         run: python -m compileall -q companion/service
-      - name: Run read-only monitoring regression test
-        run: python -m pytest -q tests/test_companion_control_service.py::test_read_only_monitoring_mode_disables_mutations_and_never_connects_mt5
+      - name: Run Companion Python safety and API tests
+        run: python -m pytest -q tests/test_companion_control_service.py tests/test_companion_contracts_and_mock_mt5.py
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run Companion frontend tests
+        run: npm test --prefix companion
+      - name: Install Companion web build dependencies
+        run: npm install --prefix companion --ignore-scripts --no-audit --no-fund
+      - name: Build Companion web dashboard from source
+        run: npm run build --prefix companion
+        env:
+          VITE_SUPABASE_URL: https://itnxilvehaeokxvauujk.supabase.co
+          VITE_SUPABASE_ANON_KEY: sb_publishable_DWEu_IbVyJftOrS4cn1GQQ_R2Cuue2E
+          VITE_PUBLIC_SITE_URL: https://institutionalea.com

@@ -202,6 +202,24 @@ test("ERROR and EMERGENCY_STOP states: chip red, Start blocked on STOP.flag", ()
   assert.match(estopState.startBtn.tooltip, /STOP\.flag/i);
 });
 
+test("Missing MT5 account never counts as demo verified", () => {
+  const missingAccount = deriveTopBarControlState({
+    status: makeStatus({
+      mt5Status: "CONNECTED",
+      engineState: "STOPPED",
+      accountNumber: 0,
+      demoVerified: false,
+      tradeMode: "UNKNOWN",
+      operatingMode: "DEMO_FAST",
+      dryRun: false,
+    }),
+    serviceStatus: ONLINE_SVC,
+    busyAction: null,
+  });
+  assert.equal(missingAccount.demoVerified, false);
+  assert.equal(missingAccount.startBtn.enabled, false);
+});
+
 test("Non-demo account & OFFLINE service block Start and all actions cleanly", () => {
   const realAcc = deriveTopBarControlState({
     status: makeStatus({
