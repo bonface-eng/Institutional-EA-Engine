@@ -534,12 +534,11 @@ def create_request_handler(ctx: ControlServiceContext):
                 ok = snap.get("connection_status") == "CONNECTED"
                 self._send_json(200, {"success": ok, "error": snap.get("last_error"), "snapshot": snap})
             elif path == "/api/mt5/deploy-ea":
+                # Terminal and data-folder paths are sourced only from the
+                # protected per-account environment, never from browser input.
                 res = deploy_ea_pipeline(
                     project_root=ctx.project_root,
                     mt5_sync=ctx.mt5_sync,
-                    executable_path=body.get("executable_path"),
-                    data_folder=body.get("data_folder"),
-                    experts_dir=body.get("experts_dir"),
                     compile_ea=bool(body.get("compile", True)),
                 )
                 self._send_json(200 if res.get("success") else 400, res)
