@@ -68,7 +68,7 @@ def test_cent_profile_requires_real_cent_account_and_explicit_factor():
 
     ok, message, _ = validate_ea_deployment_account(account, _env("CENT", IEA_CENT_DISPLAY_FACTOR="1"))
     assert ok is False
-    assert "factor > 1" in message
+    assert "IEA_CENT_DISPLAY_FACTOR > 1" in message
 
 
 def test_demo_profile_is_still_safe_default():
