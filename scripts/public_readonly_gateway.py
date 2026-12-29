@@ -42,7 +42,7 @@ MUTATION_PATHS = {
     "/api/engine/pause", "/api/engine/resume", "/api/engine/emergency-stop",
     "/api/engine/clear-emergency-stop", "/api/mt5/connect", "/api/mt5/disconnect",
     "/api/mt5/sync", "/api/trades/modify", "/api/trades/close",
-    "/api/trades/close-all-bot", "/api/orders/cancel", "/api/config/preview",
+    "/api/trades/close-all-bot", "/api/orders/cancel", "/api/orders/cancel-all", "/api/config/preview",
     "/api/config/apply", "/api/config/rollback", "/api/operations/run",
     "/api/operations/cancel", "/api/errors/resolve", "/api/logs/clear",
     "/api/alerts/settings", "/api/alerts/test", "/api/telegram/test",
