@@ -554,6 +554,7 @@ def create_request_handler(ctx: ControlServiceContext):
                 self._send_json(200, ctx.engine.close_position(
                     ticket=int(body["ticket"]),
                     confirmed=bool(body.get("confirmed", False)),
+                    volume=float(body["volume"]) if body.get("volume") is not None else None,
                 ))
             elif path == "/api/trades/close-all-bot":
                 self._send_json(200, ctx.engine.close_all_bot_positions(confirmed=bool(body.get("confirmed", False))))
