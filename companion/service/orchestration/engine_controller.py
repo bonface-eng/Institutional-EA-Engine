@@ -346,6 +346,13 @@ class EngineController:
                     return {"success": False, "message": msg, "state": self.engine_state}
                 self.events.log("RISK", "WARNING", "Live EA trading explicitly enabled after account identity and VPS authorization checks.")
 
+            def _disable_ea_after_failed_start() -> None:
+                if live_requested and not use_dry_run:
+                    try:
+                        bridge.send_request({"action": "DISABLE"})
+                    except Exception as exc:
+                        self.events.log("RISK", "ERROR", f"Failed to disable EA after engine startup failure: {exc}")
+
             self.events.log("ENGINE", "INFO", "[START_TRACE] Hop 2: Checking for existing active engine instance.")
             existing_pid = self._discover_existing_engine_pid()
             if existing_pid is not None:
@@ -428,6 +435,7 @@ class EngineController:
                     creationflags=CREATE_NO_WINDOW,
                 )
             except Exception as spawn_exc:
+                _disable_ea_after_failed_start()
                 msg = f"Failed to start trading engine process: {spawn_exc}"
                 self.engine_state = "ERROR"
                 self.last_execution_error = msg
@@ -461,6 +469,7 @@ class EngineController:
                         "pid": adopted_pid,
                         "adopted": True,
                     }
+                _disable_ea_after_failed_start()
                 detail = self._recent_engine_errors[-1] if self._recent_engine_errors else f"exit code {rc}"
                 msg = f"Trading engine failed to start ({detail}). Check Event Logs."
                 self.engine_state = "ERROR"
