@@ -17,7 +17,7 @@ Ports 8765, 5555, and 5556 must remain private. Do not expose them through UFW, 
 
 The gateway permits only the read routes in `ALLOWED_PATHS` and the explicit POST routes in `MUTATION_PATHS` in `scripts/public_readonly_gateway.py`. It does not proxy arbitrary paths or methods.
 
-Operational controls include engine start/stop/restart/pause/resume/emergency stop, MT5 connect/disconnect/sync, position modification/closure, pending-order cancellation, validated configuration changes, allowlisted operations, error resolution, log clearing, alerts, and supported mobile/ATI operations.
+Operational controls include engine start/stop/restart/pause/resume/emergency stop, MT5 connect/disconnect/sync and protected EA deployment, position modification/closure, pending-order cancellation, validated configuration changes, allowlisted operations, error resolution, log clearing, alerts, and supported mobile/ATI operations.
 
 POST requests must be JSON objects no larger than 64 KiB. Client-supplied terminal or filesystem paths are rejected. Emergency-stop, clear-emergency-stop, close-all, and cancel-all operations require explicit confirmation. The Companion remains the authoritative validator for each operation.
 
@@ -78,6 +78,10 @@ The engine includes separate LIVE, PROP, and RETAIL risk profiles and cent-accou
 The account Companion must run without a read-only flag. The supported unit template is `deploy/systemd/institutional-ea-companion@.service`; it loads the account environment and the Companion token file, binds to loopback, and keeps systemd filesystem protections enabled.
 
 The public gateway service remains loopback-only and runs as a separate restricted user. Keep Nginx as the only public HTTPS entry point.
+
+## EA deployment bootstrap
+
+The protected EA deployment operation uses `MT5_EXECUTABLE_PATH` and `MT5_DATA_DIR` from the account environment; browser-supplied filesystem paths are rejected. On Linux, compilation is attempted with Wine and `xvfb-run` when available. The first EA installation is a bootstrap exception: the bridge cannot authenticate before an EA is attached, so the initial source copy/compile/chart attachment must be performed locally by an operator. Once the EA is connected and the account profile is verified, subsequent deployments can use the authenticated API.
 
 ## Validation before live use
 
