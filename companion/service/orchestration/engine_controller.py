@@ -250,21 +250,71 @@ class EngineController:
 
             cfg = self.config_service.get_full_config()
             op_mode = str(cfg.get("operating_mode", "DRY_RUN")).upper()
-            if op_mode in ("LIVE", "REAL") or cfg.get("settings", {}).get("LIVE_TRADING_ENABLED", False):
-                msg = "Safety Lock: Live trading mode is permanently blocked (DEMO ONLY)."
-                return {"success": False, "message": msg, "state": self.engine_state}
+            settings = cfg.get("settings", {})
+            execution_mode = str(settings.get("execution_mode", os.getenv("EXECUTION_MODE", "DEMO"))).upper()
+            live_requested = (
+                execution_mode in {"REAL", "LIVE", "PROP", "RETAIL"}
+                or op_mode in {"LIVE", "REAL", "PROP", "RETAIL"}
+                or settings.get("LIVE_TRADING_ENABLED") is True
+            )
+            account_profile = os.getenv("IEA_ACCOUNT_PROFILE", "DEMO").strip().upper()
+            live_env_enabled = os.getenv("LIVE_TRADING_ENABLED", "").strip().lower() in {"1", "true", "yes"}
 
             snap = self.mt5_sync.get_snapshot()
             if snap.get("connection_status") != "CONNECTED":
                 msg = "MT5 not connected. Click Connect MT5 first."
                 return {"success": False, "message": msg, "state": self.engine_state}
 
-            use_dry_run = (op_mode in ("DRY_RUN", "OBSERVE")) if dry_run is None else dry_run
             acc = snap.get("account", {})
+            use_dry_run = (
+                op_mode in ("DRY_RUN", "OBSERVE") or bool(settings.get("dry_run", False))
+            ) if dry_run is None else bool(dry_run)
 
-            if op_mode in ("DEMO_SCALPING", "DEMO_FAST", "DEMO_MANUAL_ASSIST", "BTCUSD_DEMO_SAMPLE_MODE") and not use_dry_run:
-                if acc.get("account_number") and not acc.get("demo_verified", False):
-                    msg = "Safety Lock: Connected MT5 account is not verified as DEMO. Switch to a DEMO account."
+            if live_requested and not use_dry_run:
+                expected_login = os.getenv("IEA_ACCOUNT_LOGIN", "").strip()
+                expected_server = os.getenv("IEA_BROKER_SERVER", "").strip()
+                actual_login = str(acc.get("account_number", "")).strip()
+                actual_server = str(acc.get("broker_server", "")).strip()
+                actual_trade_mode = str(acc.get("trade_mode", "UNKNOWN")).upper()
+                if not live_env_enabled or settings.get("LIVE_TRADING_ENABLED") is not True:
+                    msg = "Live execution is not authorized in this account's protected VPS environment and configuration."
+                    return {"success": False, "message": msg, "state": self.engine_state}
+                if account_profile not in {"LIVE", "PROP", "CENT", "RETAIL"}:
+                    msg = "IEA_ACCOUNT_PROFILE must explicitly identify LIVE, PROP, CENT, or RETAIL execution."
+                    return {"success": False, "message": msg, "state": self.engine_state}
+                if not expected_login or not expected_server or actual_login != expected_login:
+                    msg = "Connected MT5 login does not match the account-bound VPS authorization."
+                    return {"success": False, "message": msg, "state": self.engine_state}
+                if not actual_server or actual_server.casefold() != expected_server.casefold():
+                    msg = "Connected broker server does not match the account-bound VPS authorization."
+                    return {"success": False, "message": msg, "state": self.engine_state}
+                if account_profile == "LIVE" and actual_trade_mode != "REAL":
+                    msg = "LIVE profile requires a broker-confirmed REAL MT5 account."
+                    return {"success": False, "message": msg, "state": self.engine_state}
+                if account_profile == "PROP" and not os.getenv("IEA_PROP_FIRM_RULESET", "").strip():
+                    msg = "Prop-firm execution requires an explicit IEA_PROP_FIRM_RULESET."
+                    return {"success": False, "message": msg, "state": self.engine_state}
+                if account_profile == "CENT":
+                    try:
+                        cent_factor = float(os.getenv("IEA_CENT_DISPLAY_FACTOR", "0"))
+                    except ValueError:
+                        cent_factor = 0.0
+                    if not acc.get("is_cent_account") or cent_factor <= 1.0:
+                        msg = "CENT profile requires a broker-verified cent account and an explicit denomination factor."
+                        return {"success": False, "message": msg, "state": self.engine_state}
+                if execution_mode == "PROP" and account_profile != "PROP":
+                    msg = "PROP execution mode does not match this account's provisioned profile."
+                    return {"success": False, "message": msg, "state": self.engine_state}
+                if execution_mode == "RETAIL" and account_profile != "RETAIL":
+                    msg = "RETAIL execution mode does not match this account's provisioned profile."
+                    return {"success": False, "message": msg, "state": self.engine_state}
+                if execution_mode in {"REAL", "LIVE"} and account_profile not in {"LIVE", "CENT"}:
+                    msg = "REAL execution mode requires a LIVE or CENT account profile."
+                    return {"success": False, "message": msg, "state": self.engine_state}
+
+            if not live_requested and not use_dry_run:
+                if account_profile != "DEMO" or (acc.get("account_number") and not acc.get("demo_verified", False)):
+                    msg = "DEMO execution requires a broker-verified DEMO account and IEA_ACCOUNT_PROFILE=DEMO."
                     return {"success": False, "message": msg, "state": self.engine_state}
                 if acc.get("netting_observe_only", False):
                     use_dry_run = True
