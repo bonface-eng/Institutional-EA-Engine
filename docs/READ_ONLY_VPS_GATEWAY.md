@@ -12,7 +12,7 @@ DNS for `mt5-api.institutionalea.com` must resolve to the Contabo VPS public IP.
 
 This gateway exposes only approved GET endpoints from one authenticated Companion instance. It does not expose the Companion port, accepts no POST/PUT/PATCH/DELETE requests, and is bound to loopback. Do not start the trading engine or MT5 as part of this gateway installation. Keep execution in DEMO with live trading disabled, and do not attach the current unreviewed EA.
 
-The first release deliberately binds one configured Supabase trading_accounts.id to one Companion port. The Vercel API rejects users with zero or multiple active trading accounts until an explicit account selector and multi-instance routing are implemented. Provision the matching `trading_accounts` row and verify its owner before enabling the gateway.
+The gateway supports legacy single-account mode and a multi-account router. In multi-account mode, one public gateway binds to 127.0.0.1:8766 and routes each verified `X-IEA-Account-Id` to exactly one Companion loopback host/port/token from the protected `IEA_ACCOUNT_ROUTES_JSON` map. Each account still has its own MT5 terminal, Wine prefix, Companion process, bridge and engine identity. The Vercel API rejects users with zero active accounts and requires an explicit accountId when more than one active account is owned. Provision real `trading_accounts` rows through the approved account-provisioning workflow; never fabricate account records.
 
 ## Required account environment
 
@@ -37,6 +37,22 @@ python -m companion.service.main --host 127.0.0.1 --port 8765 --project-root /op
 ```
 
 Start only the account-scoped MT5 terminal/Companion services needed for read access. Do not start the strategy execution engine, trading bridge command path, or EA. Confirm the terminal is DEMO and that the Companion reports `CONNECTED` before expecting account or candle data.
+
+## Multi-account gateway environment
+
+For multiple accounts, run one router service rather than one gateway template instance per account (the template's default listener port is shared and cannot be bound by several instances). Create a dedicated `iea-gateway` service user and a root-owned `/etc/institutional-ea/public-gateway.env` readable only by that group (mode 0640). Configure:
+
+- `VPS_ENGINE_API_KEY`: shared server-to-server key, at least 32 random characters.
+- `IEA_ACCOUNT_ROUTES_JSON`: JSON object keyed by the exact `trading_accounts.id`. Each value contains `host` (must be loopback), `port` (that account's unique Companion port), and `token` (that account's unique Companion token, at least 32 characters).
+
+Example structure only — replace every placeholder on the VPS; never commit actual credentials:
+
+```dotenv
+VPS_ENGINE_API_KEY=<unique-server-to-server-secret>
+IEA_ACCOUNT_ROUTES_JSON='{"account-a":{"host":"127.0.0.1","port":8765,"token":"<account-a-companion-token>"},"account-b":{"host":"127.0.0.1","port":8775,"token":"<account-b-companion-token>"}}'
+```
+
+Install `deploy/systemd/institutional-ea-public-gateway.service` and enable `institutional-ea-public-gateway.service`. Do not set `IEA_ACCOUNT_ID` or `MT5_COMPANION_TOKEN` in this mode. The router validates account IDs, loopback-only hosts, valid ports and minimum token lengths at startup; unknown account IDs are rejected. The Vercel server uses the common `VPS_ENGINE_API_KEY`, and its verified account ID selects the isolated route.
 
 ## Install after account provisioning
 
