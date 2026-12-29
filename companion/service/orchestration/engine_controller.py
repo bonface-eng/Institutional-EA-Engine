@@ -291,16 +291,23 @@ class EngineController:
                 if account_profile == "LIVE" and actual_trade_mode != "REAL":
                     msg = "LIVE profile requires a broker-confirmed REAL MT5 account."
                     return {"success": False, "message": msg, "state": self.engine_state}
-                if account_profile == "PROP" and not os.getenv("IEA_PROP_FIRM_RULESET", "").strip():
-                    msg = "Prop-firm execution requires an explicit IEA_PROP_FIRM_RULESET."
+                if account_profile == "PROP":
+                    if not os.getenv("IEA_PROP_FIRM_RULESET", "").strip():
+                        msg = "Prop-firm execution requires an explicit IEA_PROP_FIRM_RULESET."
+                        return {"success": False, "message": msg, "state": self.engine_state}
+                    if actual_trade_mode not in {"DEMO", "REAL", "CONTEST"}:
+                        msg = "PROP profile requires a broker-confirmed DEMO, REAL, or CONTEST account."
+                        return {"success": False, "message": msg, "state": self.engine_state}
+                if account_profile == "RETAIL" and actual_trade_mode != "REAL":
+                    msg = "RETAIL profile requires a broker-confirmed REAL MT5 account."
                     return {"success": False, "message": msg, "state": self.engine_state}
                 if account_profile == "CENT":
                     try:
                         cent_factor = float(os.getenv("IEA_CENT_DISPLAY_FACTOR", "0"))
                     except ValueError:
                         cent_factor = 0.0
-                    if not acc.get("is_cent_account") or cent_factor <= 1.0:
-                        msg = "CENT profile requires a broker-verified cent account and an explicit denomination factor."
+                    if not acc.get("is_cent_account") or cent_factor <= 1.0 or actual_trade_mode != "REAL":
+                        msg = "CENT profile requires a broker-verified REAL cent account and an explicit denomination factor."
                         return {"success": False, "message": msg, "state": self.engine_state}
                 if execution_mode == "PROP" and account_profile != "PROP":
                     msg = "PROP execution mode does not match this account's provisioned profile."
