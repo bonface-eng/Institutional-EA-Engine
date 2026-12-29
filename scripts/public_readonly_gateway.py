@@ -55,7 +55,7 @@ MUTATION_PATHS = {
     "/api/engine/clear-emergency-stop", "/api/mt5/connect", "/api/mt5/disconnect",
     "/api/btcusd/enable", "/api/btcusd/disable", "/api/btcusd/start",
     "/api/btcusd/stop", "/api/btcusd/pause", "/api/btcusd/resume",
-    "/api/mt5/sync", "/api/trades/modify", "/api/trades/close",
+    "/api/mt5/sync", "/api/mt5/deploy-ea", "/api/trades/modify", "/api/trades/close",
     "/api/trades/close-all-bot", "/api/orders/cancel", "/api/orders/cancel-all", "/api/config/preview",
     "/api/config/apply", "/api/config/rollback", "/api/operations/run",
     "/api/operations/cancel", "/api/errors/resolve", "/api/logs/clear",
