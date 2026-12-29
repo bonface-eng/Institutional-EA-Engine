@@ -276,6 +276,8 @@ class EngineController:
                 actual_login = str(acc.get("account_number", "")).strip()
                 actual_server = str(acc.get("broker_server", "")).strip()
                 actual_trade_mode = str(acc.get("trade_mode", "UNKNOWN")).upper()
+                actual_ea_profile = str(acc.get("profile", "UNKNOWN")).upper()
+                expected_ea_profile = "DEMO" if account_profile == "DEMO" else ("PROP" if account_profile == "PROP" else "LIVE")
                 if not live_env_enabled or settings.get("LIVE_TRADING_ENABLED") is not True:
                     msg = "Live execution is not authorized in this account's protected VPS environment and configuration."
                     return {"success": False, "message": msg, "state": self.engine_state}
@@ -287,6 +289,9 @@ class EngineController:
                     return {"success": False, "message": msg, "state": self.engine_state}
                 if not actual_server or actual_server.casefold() != expected_server.casefold():
                     msg = "Connected broker server does not match the account-bound VPS authorization."
+                    return {"success": False, "message": msg, "state": self.engine_state}
+                if actual_ea_profile != expected_ea_profile:
+                    msg = f"MT5 EA input profile mismatch: expected {expected_ea_profile}, received {actual_ea_profile}. Set InpAccountProfile before enabling trading."
                     return {"success": False, "message": msg, "state": self.engine_state}
                 if account_profile == "LIVE" and actual_trade_mode != "REAL":
                     msg = "LIVE profile requires a broker-confirmed REAL MT5 account."
@@ -320,7 +325,7 @@ class EngineController:
                     return {"success": False, "message": msg, "state": self.engine_state}
 
             if not live_requested and not use_dry_run:
-                if account_profile != "DEMO" or (acc.get("account_number") and not acc.get("demo_verified", False)):
+                if account_profile != "DEMO" or str(acc.get("profile", "UNKNOWN")).upper() != "DEMO" or (acc.get("account_number") and not acc.get("demo_verified", False)):
                     msg = "DEMO execution requires a broker-verified DEMO account and IEA_ACCOUNT_PROFILE=DEMO."
                     return {"success": False, "message": msg, "state": self.engine_state}
                 if acc.get("netting_observe_only", False):
