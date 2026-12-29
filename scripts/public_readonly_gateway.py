@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""Authenticated, allowlisted, read-only HTTP gateway to one Companion instance.
+"""Authenticated, allowlisted account-control gateway to isolated Companion instances.
 
-This process is intended to bind to 127.0.0.1 behind Nginx. It never exposes
-the Companion port, never accepts mutations, and binds each instance to one
-Supabase trading-account ID.
+This process binds to 127.0.0.1 behind Nginx, never exposes Companion ports,
+and binds each request to one Supabase trading-account ID.
 """
 from __future__ import annotations
 
@@ -19,6 +18,19 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 ALLOWED_PATHS = {
     "/api/status",
     "/api/engine/status",
+    "/api/config",
+    "/api/config/history",
+    "/api/operations",
+    "/api/errors",
+    "/api/risk/decisions",
+    "/api/alerts/settings",
+    "/api/btcusd/status",
+    "/api/ati/status",
+    "/api/ati/audits",
+    "/api/ati/candidates",
+    "/api/ati/execution",
+    "/api/ati/reports/daily",
+    "/api/ati/reports/weekly",
     "/api/health",
     "/api/health/selfcheck",
     "/api/mt5/snapshot",
@@ -37,7 +49,49 @@ ALLOWED_PATHS = {
     "/api/sync/health",
 }
 
+MUTATION_PATHS = {
+    "/api/engine/start", "/api/engine/stop", "/api/engine/restart",
+    "/api/engine/pause", "/api/engine/resume", "/api/engine/emergency-stop",
+    "/api/engine/clear-emergency-stop", "/api/mt5/connect", "/api/mt5/disconnect",
+    "/api/btcusd/enable", "/api/btcusd/disable", "/api/btcusd/start",
+    "/api/btcusd/stop", "/api/btcusd/pause", "/api/btcusd/resume",
+    "/api/mt5/sync", "/api/mt5/deploy-ea", "/api/trades/modify", "/api/trades/close",
+    "/api/trades/close-all-bot", "/api/orders/cancel", "/api/orders/cancel-all", "/api/config/preview",
+    "/api/config/apply", "/api/config/rollback", "/api/operations/run",
+    "/api/operations/cancel", "/api/errors/resolve", "/api/logs/clear",
+    "/api/alerts/settings", "/api/alerts/test", "/api/telegram/test",
+    "/api/mobile-sync/enable", "/api/mobile-sync/disable",
+    "/api/mobile-sync/pairing-code", "/api/mobile-sync/devices/revoke",
+    "/api/mobile-sync/devices/revoke-all", "/api/ati/sync", "/api/ati/audit-all",
+    "/api/ati/train", "/api/ati/approve", "/api/ati/rollback",
+}
+
+MAX_MUTATION_BODY_BYTES = 65536
+
+
+def parse_mutation_body(raw: bytes, content_type: str, content_length: str) -> dict | None:
+    """Accept only bounded JSON objects; never proxy arbitrary request bodies."""
+    if content_type.lower().split(";", 1)[0].strip() != "application/json":
+        return None
+    try:
+        declared = int(content_length or "0")
+    except (TypeError, ValueError):
+        return None
+    if declared <= 0 or declared > MAX_MUTATION_BODY_BYTES or len(raw) != declared:
+        return None
+    try:
+        payload = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return None
+    if not isinstance(payload, dict):
+        return None
+    if any(key in payload for key in ("terminal_path", "executable_path", "data_folder", "experts_dir")):
+        return None
+    return payload
+
+
 QUERY_KEYS = {
+    "/api/errors": {"status"},
     "/api/logs": {"limit", "severity", "instrument", "component", "ticket", "correlation_id"},
     "/api/trades/replay": {"ticket", "tf"},
     "/api/trades/screenshots": {"ticket"},
@@ -158,9 +212,9 @@ def validate_query(path: str, raw_query: str) -> str | None:
     return urlencode(clean)
 
 
-class ReadOnlyGatewayHandler(BaseHTTPRequestHandler):
+class AccountControlGatewayHandler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
-    server_version = "IEA-ReadOnly-Gateway"
+    server_version = "IEA-Account-Control-Gateway"
     sys_version = ""
 
     def log_message(self, _format: str, *_args: object) -> None:
@@ -172,7 +226,6 @@ class ReadOnlyGatewayHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
-        self.send_header("X-Read-Only-Mode", "enforced")
         self.end_headers()
         try:
             self.wfile.write(body)
@@ -225,7 +278,6 @@ class ReadOnlyGatewayHandler(BaseHTTPRequestHandler):
                 self.send_header("Cache-Control", "no-cache, no-transform")
                 self.send_header("Connection", "keep-alive")
                 self.send_header("X-Accel-Buffering", "no")
-                self.send_header("X-Read-Only-Mode", "enforced")
                 self.end_headers()
                 while True:
                     chunk = upstream.read(4096)
@@ -243,7 +295,6 @@ class ReadOnlyGatewayHandler(BaseHTTPRequestHandler):
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
-            self.send_header("X-Read-Only-Mode", "enforced")
             self.end_headers()
             self.wfile.write(body)
         except (OSError, http.client.HTTPException, BrokenPipeError, ConnectionResetError):
@@ -254,12 +305,77 @@ class ReadOnlyGatewayHandler(BaseHTTPRequestHandler):
         finally:
             connection.close()
 
-    def _deny_mutation(self) -> None:
-        self.close_connection = True
-        self.send_json(405, {"error": "READ_ONLY_ENFORCED"})
-
     def do_POST(self) -> None:
-        self._deny_mutation()
+        cfg = self.server.gateway_config
+        parsed = urlsplit(self.path)
+        path = parsed.path
+        if path not in MUTATION_PATHS or parsed.query:
+            self.send_json(404, {"error": "NOT_FOUND"})
+            return
+
+        auth = self.headers.get("Authorization", "")
+        bearer = auth[7:].strip() if auth.lower().startswith("bearer ") else ""
+        if not constant_time_equal(bearer, cfg["api_key"]):
+            self.send_json(401, {"error": "UNAUTHORIZED"})
+            return
+
+        requested_account = self.headers.get("X-IEA-Account-Id", "").strip()
+        account_route = resolve_account_route(cfg, requested_account)
+        if not account_route:
+            self.send_json(403, {"error": "ACCOUNT_ROUTE_MISMATCH"})
+            return
+
+        try:
+            declared = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            self.send_json(400, {"error": "INVALID_CONTENT_LENGTH"})
+            return
+        if declared <= 0 or declared > MAX_MUTATION_BODY_BYTES:
+            self.send_json(413 if declared > MAX_MUTATION_BODY_BYTES else 400, {"error": "INVALID_REQUEST_BODY"})
+            return
+        raw = self.rfile.read(declared)
+        body = parse_mutation_body(raw, self.headers.get("Content-Type", ""), str(declared))
+        if body is None:
+            self.send_json(400, {"error": "INVALID_REQUEST_BODY"})
+            return
+
+        if path in {"/api/engine/emergency-stop", "/api/engine/clear-emergency-stop", "/api/trades/close-all-bot"} and body.get("confirmed") is not True:
+            self.send_json(400, {"error": "EXPLICIT_CONFIRMATION_REQUIRED"})
+            return
+
+        headers = {
+            "Authorization": "Bearer " + str(account_route["companion_token"]),
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+            "Cache-Control": "no-store",
+        }
+        connection = http.client.HTTPConnection(
+            str(account_route["companion_host"]), int(account_route["companion_port"]), timeout=30
+        )
+        try:
+            connection.request("POST", path, body=json.dumps(body, separators=(",", ":")), headers=headers)
+            upstream = connection.getresponse()
+            content_type = upstream.getheader("Content-Type", "application/json")
+            response_body = upstream.read(8 * 1024 * 1024 + 1)
+            if len(response_body) > 8 * 1024 * 1024:
+                self.send_json(502, {"error": "UPSTREAM_RESPONSE_TOO_LARGE"})
+                return
+            self.send_response(upstream.status)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(response_body)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(response_body)
+        except (OSError, http.client.HTTPException, BrokenPipeError, ConnectionResetError):
+            try:
+                self.send_json(503, {"error": "COMPANION_UNAVAILABLE"})
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+        finally:
+            connection.close()
+
+    def _deny_mutation(self) -> None:
+        self.send_json(405, {"error": "METHOD_NOT_ALLOWED"})
 
     def do_PUT(self) -> None:
         self._deny_mutation()
@@ -277,7 +393,7 @@ class ReadOnlyGatewayHandler(BaseHTTPRequestHandler):
         self._deny_mutation()
 
 
-class ReadOnlyGatewayServer(ThreadingHTTPServer):
+class AccountControlGatewayServer(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = True
 
@@ -304,7 +420,7 @@ def main() -> int:
     elif len(companion_token) < 32 or not account_id:
         raise SystemExit("Single-account mode requires MT5_COMPANION_TOKEN (32+ chars) and IEA_ACCOUNT_ID.")
 
-    server = ReadOnlyGatewayServer((bind_host, bind_port), ReadOnlyGatewayHandler)
+    server = AccountControlGatewayServer((bind_host, bind_port), AccountControlGatewayHandler)
     server.gateway_config = {
         "api_key": api_key,
         "companion_token": companion_token,
@@ -314,7 +430,7 @@ def main() -> int:
         "companion_port": companion_port,
     }
     account_count = len(account_routes) if account_routes else 1
-    print(f"Read-only VPS gateway listening on {bind_host}:{bind_port} for {account_count} configured account route(s).")
+    print(f"Authenticated VPS control gateway listening on {bind_host}:{bind_port} for {account_count} configured account route(s).")
     try:
         server.serve_forever(poll_interval=0.5)
     except KeyboardInterrupt:

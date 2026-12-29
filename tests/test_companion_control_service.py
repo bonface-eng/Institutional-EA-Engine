@@ -231,7 +231,7 @@ def test_config_service_demo_lock_and_rollback(tmp_path: Path):
     assert cfg_svc.get_full_config()["settings"].get("magic_number") != 200202
 
 
-def test_mt5_sync_service_demo_check_and_reconciliation(tmp_path: Path):
+def test_mt5_sync_service_allows_live_monitoring_and_reconciliation(tmp_path: Path):
     repo = CompanionRepository(tmp_path / "db.sqlite")
     events = EventBus()
 
@@ -241,8 +241,8 @@ def test_mt5_sync_service_demo_check_and_reconciliation(tmp_path: Path):
     assert sync_live.connect() is True
     snap_live = sync_live.sync_all()
     assert snap_live["account"]["demo_verified"] is False
-    active_errors = repo.get_errors(status="ACTIVE")
-    assert any("DEMO" in e["message"] or "Non-DEMO" in e["message"] for e in active_errors)
+    assert snap_live["connection_status"] == "CONNECTED"
+    assert sync_live.connection_status == "CONNECTED"
 
     # 2. Demo account connects & reconciles BOT / MANUAL / OTHER_EA positions
     demo_mt5 = _FakeMT5(trade_mode=_FakeMT5.ACCOUNT_TRADE_MODE_DEMO, margin_mode=_FakeMT5.ACCOUNT_MARGIN_MODE_NETTING)
@@ -257,6 +257,57 @@ def test_mt5_sync_service_demo_check_and_reconciliation(tmp_path: Path):
     assert rep["manual_count"] == 1
     assert rep["other_ea_count"] == 1
     assert 1001 in rep["unprotected_bot_tickets"]
+
+
+def test_live_and_prop_configuration_requires_account_scoped_vps_authorization(tmp_path: Path, monkeypatch):
+    cfg_dir = _copy_config_dir(tmp_path)
+    repo = CompanionRepository(tmp_path / "live-config.db")
+    cfg_svc = ConfigurationService(cfg_dir, repo)
+
+    monkeypatch.setenv("LIVE_TRADING_ENABLED", "true")
+    monkeypatch.setenv("EXECUTION_MODE", "REAL")
+    monkeypatch.setenv("IEA_ACCOUNT_PROFILE", "LIVE")
+    monkeypatch.setenv("IEA_ACCOUNT_LOGIN", "999001")
+    monkeypatch.setenv("IEA_BROKER_SERVER", "Example-Live")
+
+    preview = cfg_svc.preview_changes({
+        "settings": {"execution_mode": "REAL", "LIVE_TRADING_ENABLED": True}
+    })
+    assert preview["valid"] is True
+    assert preview["proposed"]["settings"]["execution_mode"] == "REAL"
+    assert preview["proposed"]["settings"]["LIVE_TRADING_ENABLED"] is True
+
+    monkeypatch.setenv("EXECUTION_MODE", "DEMO")
+    mismatched_profile = cfg_svc.preview_changes({
+        "settings": {"execution_mode": "DEMO", "LIVE_TRADING_ENABLED": True}
+    })
+    assert mismatched_profile["valid"] is False
+    assert any("requires REAL execution mode" in error for error in mismatched_profile["errors"])
+
+    monkeypatch.setenv("EXECUTION_MODE", "PROP")
+    monkeypatch.setenv("IEA_ACCOUNT_PROFILE", "PROP")
+    monkeypatch.delenv("IEA_PROP_FIRM_RULESET", raising=False)
+    prop_without_rules = cfg_svc.preview_changes({
+        "settings": {"execution_mode": "PROP", "LIVE_TRADING_ENABLED": True}
+    })
+    assert prop_without_rules["valid"] is False
+    assert any("IEA_PROP_FIRM_RULESET" in error for error in prop_without_rules["errors"])
+
+    monkeypatch.setenv("IEA_PROP_FIRM_RULESET", "FTMO-2-STEP")
+    prop_with_rules = cfg_svc.preview_changes({
+        "settings": {"execution_mode": "PROP", "LIVE_TRADING_ENABLED": True}
+    })
+    assert prop_with_rules["valid"] is True
+
+
+def test_mt5_sync_can_connect_real_account_for_monitoring(tmp_path: Path):
+    fake_real_mt5 = _FakeMT5(trade_mode=2)
+    repo = CompanionRepository(tmp_path / "real-monitor.db")
+    events = EventBus()
+    sync = MT5SyncService(repo, events, mt5_module=fake_real_mt5, bridge_client=_no_bridge())
+    assert sync.connect() is True
+    assert sync.connection_status == "CONNECTED"
+    assert fake_real_mt5.initialized is True
 
 
 def test_engine_controller_stop_flag_and_pause_resume(tmp_path: Path):
@@ -369,36 +420,55 @@ def test_control_http_server_auth_and_endpoints(tmp_path: Path):
         server.server_close()
 
 
-def test_read_only_monitoring_mode_disables_mutations_and_never_connects_mt5(tmp_path: Path):
+def test_companion_operational_mode_accepts_authenticated_mutations_and_connects_mt5(tmp_path: Path):
     fake_mt5 = _FakeMT5()
     server, ctx = build_control_server(
         project_root=PROJECT_ROOT,
         host="127.0.0.1",
         port=0,
         data_dir=tmp_path,
-        token="read-only-monitoring-test-token",
+        token="operational-control-test-token",
         mt5_module=fake_mt5,
         enable_telegram_polling=False,
-        read_only_monitoring=True,
     )
     port = server.server_address[1]
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
-        assert ctx.read_only_monitoring is True
-        assert fake_mt5.initialized is False
-        for method, path in (("POST", "/api/engine/start"), ("POST", "/api/mt5/connect"), ("PUT", "/api/config/apply"), ("PATCH", "/api/config/apply"), ("DELETE", "/api/operations/run")):
+        connect_req = urllib.request.Request(
+            f"http://127.0.0.1:{port}/api/mt5/connect",
+            data=b"{}",
+            headers={"Authorization": "Bearer operational-control-test-token", "Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(connect_req, timeout=5) as response:
+            connect_data = json.loads(response.read().decode("utf-8"))
+        assert response.status == 200
+        assert connect_data["success"] is True
+        assert fake_mt5.initialized is True
+
+        pause_req = urllib.request.Request(
+            f"http://127.0.0.1:{port}/api/engine/pause",
+            data=b"{}",
+            headers={"Authorization": "Bearer operational-control-test-token", "Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(pause_req, timeout=5) as response:
+            pause_data = json.loads(response.read().decode("utf-8"))
+        assert response.status == 200
+        assert pause_data["success"] is True
+
+        for method in ("PUT", "PATCH", "DELETE"):
             request = urllib.request.Request(
-                f"http://127.0.0.1:{port}{path}",
-                data=b"{}" if method == "POST" else None,
-                headers={"Authorization": "Bearer read-only-monitoring-test-token", "Content-Type": "application/json"},
+                f"http://127.0.0.1:{port}/api/config/apply",
+                data=b"{}",
+                headers={"Authorization": "Bearer operational-control-test-token", "Content-Type": "application/json"},
                 method=method,
             )
             with pytest.raises(urllib.error.HTTPError) as exc:
                 urllib.request.urlopen(request, timeout=5)
             assert exc.value.code == 405
-            assert json.loads(exc.value.read().decode("utf-8"))["error"] == "READ_ONLY_MONITORING_ENFORCED"
-        assert fake_mt5.initialized is False
+            assert json.loads(exc.value.read().decode("utf-8"))["error"] == "METHOD_NOT_ALLOWED"
     finally:
         server.shutdown()
         server.server_close()

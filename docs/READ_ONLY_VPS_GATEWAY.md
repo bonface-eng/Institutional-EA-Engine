@@ -1,132 +1,99 @@
-# Secure read-only VPS gateway
+# Authenticated account-scoped VPS control gateway
 
-## Hostname responsibilities
+> The legacy filename is retained so existing systemd installations do not break. This gateway is **not read-only**: it exposes a strict allowlist of authenticated GET and POST operations for the account-bound Companion service.
 
-- `www.institutionalea.com` is the public frontend.
-- `api.institutionalea.com` is the central Vercel API. It verifies Supabase identity, entitlement and account ownership before calling the VPS.
-- `mt5-api.institutionalea.com` is this VPS read-only gateway. It accepts only the server-to-server key and account ID from the central API; it is never called directly by browser code.
+## Request path
 
-DNS for `mt5-api.institutionalea.com` must resolve to the Contabo VPS public IP. Do not point `api.institutionalea.com` at this VPS.
+1. The web application sends the signed-in user's request to the Vercel API.
+2. The Vercel API validates the Supabase session, account ownership, and product entitlement.
+3. The Vercel API forwards the request to `https://mt5-api.institutionalea.com` with the server-only `VPS_ENGINE_API_KEY` and the selected `X-IEA-Account-Id`.
+4. Nginx proxies to the loopback-only gateway on `127.0.0.1:8766`.
+5. The gateway resolves that account to exactly one loopback Companion instance and forwards the request using that account's Companion token.
+6. The Companion validates its own token and dispatches only its implemented control routes.
 
-## Scope and safety
+Ports 8765, 5555, and 5556 must remain private. Do not expose them through UFW, public DNS, or Nginx.
 
-This gateway exposes only approved GET endpoints from the selected account's authenticated Companion instance. It does not expose Companion ports, accepts no POST/PUT/PATCH/DELETE requests, and is bound to loopback. Do not start the trading engine or MT5 as part of this gateway installation. Keep execution in DEMO with live trading disabled, and do not attach the current unreviewed EA.
+## Supported operations
 
-The gateway supports legacy single-account mode and a multi-account router. In multi-account mode, one public gateway binds to 127.0.0.1:8766 and routes each verified `X-IEA-Account-Id` to exactly one Companion loopback host/port/token from the protected `IEA_ACCOUNT_ROUTES_JSON` map. Each account still has its own MT5 terminal, Wine prefix, Companion process, bridge and engine identity. The Vercel API rejects users with zero active accounts and requires an explicit accountId when more than one active account is owned. Provision real `trading_accounts` rows through the approved account-provisioning workflow; never fabricate account records.
+The gateway permits only the read routes in `ALLOWED_PATHS` and the explicit POST routes in `MUTATION_PATHS` in `scripts/public_readonly_gateway.py`. It does not proxy arbitrary paths or methods.
 
-## Required account environment
+Operational controls include engine start/stop/restart/pause/resume/emergency stop, MT5 connect/disconnect/sync and protected EA deployment, position modification/closure, pending-order cancellation, validated configuration changes, allowlisted operations, error resolution, log clearing, alerts, and supported mobile/ATI operations.
 
-The account's protected /etc/institutional-ea/accounts/<slug>.env must contain:
+POST requests must be JSON objects no larger than 64 KiB. Client-supplied terminal or filesystem paths are rejected. Emergency-stop, clear-emergency-stop, close-all, and cancel-all operations require explicit confirmation. The Companion remains the authoritative validator for each operation.
 
-- IEA_ACCOUNT_ID: exact public.trading_accounts.id for this isolated account.
-- MT5_CONTROL_HOST=127.0.0.1
-- MT5_CONTROL_PORT: Companion port (default 8765).
-- MT5_COMPANION_TOKEN: a random token of at least 32 characters; use the same value for the Companion process and this gateway.
-- VPS_ENGINE_API_KEY: a separate random token of at least 32 characters; configure the same value as a server-only Vercel environment variable.
+## Account isolation
 
-Generate secrets on the VPS with openssl rand -hex 32. Never commit the resulting values, paste them into chat, or put them in frontend VITE_ variables. Keep the env file root-owned and readable only by the matching account service group (normally mode 0640).
+For a single account, configure the gateway with:
 
-## Companion monitoring-only startup (required for dashboard-only VPS)
+- `IEA_ACCOUNT_ID`
+- `MT5_CONTROL_HOST=127.0.0.1`
+- `MT5_CONTROL_PORT`
+- `MT5_COMPANION_TOKEN` (at least 32 random characters)
+- `VPS_ENGINE_API_KEY` (at least 32 random characters)
 
-For a read-only dashboard deployment, start the Companion with `--read-only-monitoring` (or set `IEA_READ_ONLY_MONITORING=1`). This mode **keeps the MT5 auto-connect and read synchronization loop active**, disables Telegram command polling, and rejects POST/PUT/PATCH/DELETE requests with HTTP 405 at the Companion API itself. It is monitoring-only, not disconnected. Keep the Companion bound to `127.0.0.1`; do not expose port 8765. The public gateway remains a separate allowlisted GET-only layer. Run the MT5 terminal in a verified DEMO account for account snapshots and candle reads; do not attach an EA or start order-execution services for this dashboard-only deployment.
+For multiple accounts, use `IEA_ACCOUNT_ROUTES_JSON` and omit the legacy single-account variables. The value is a JSON object keyed by the Supabase `trading_accounts.id`:
 
-Example command (run as the dedicated account service user, with its protected environment file loaded):
-
-```bash
-python -m companion.service.main --host 127.0.0.1 --port 8765 --project-root /opt/institutional-ea/app/engine --data-dir /var/lib/institutional-ea/demo --read-only-monitoring
+```json
+{
+  "account-uuid-1": {"host": "127.0.0.1", "port": 8765, "token": "32-or-more-random-characters"},
+  "account-uuid-2": {"host": "127.0.0.1", "port": 8775, "token": "32-or-more-random-characters"}
+}
 ```
 
-Start only the account-scoped MT5 terminal/Companion services needed for read access. Do not start the strategy execution engine, trading bridge command path, or EA. Confirm the terminal is DEMO and that the Companion reports `CONNECTED` before expecting account or candle data.
+Every upstream host must be loopback-only, each port must be valid, and each Companion token must be at least 32 characters. Do not put real secrets in this example or commit actual values.
 
-## Multi-account gateway environment
+## Account execution profiles
 
-For multiple accounts, run one router service rather than one gateway template instance per account (the template's default listener port is shared and cannot be bound by several instances). Create a dedicated `iea-gateway` service user and a root-owned `/etc/institutional-ea/public-gateway.env` readable only by that group (mode 0640). Configure:
+The protected per-account file is `/etc/institutional-ea/accounts/<account>.env`. The Companion systemd template loads this file so that the Companion, engine child process, and bridge use the same account-scoped identity.
 
-- `VPS_ENGINE_API_KEY`: shared server-to-server key, at least 32 random characters.
-- `IEA_ACCOUNT_ROUTES_JSON`: JSON object keyed by the exact `trading_accounts.id`. Each value contains `host` (must be loopback), `port` (that account's unique Companion port), and `token` (that account's unique Companion token, at least 32 characters).
+Safe defaults:
 
-Example structure only — replace every placeholder on the VPS; never commit actual credentials:
-
-```dotenv
-VPS_ENGINE_API_KEY=<unique-server-to-server-secret>
-IEA_ACCOUNT_ROUTES_JSON='{"account-a":{"host":"127.0.0.1","port":8765,"token":"<account-a-companion-token>"},"account-b":{"host":"127.0.0.1","port":8775,"token":"<account-b-companion-token>"}}'
+```ini
+IEA_ACCOUNT_LOGIN=12345678
+IEA_BROKER_SERVER=Broker-Demo
+IEA_ACCOUNT_PROFILE=DEMO
+EXECUTION_MODE=DEMO
+LIVE_TRADING_ENABLED=false
+IEA_BRIDGE_ONLY=true
+IEA_CENT_DISPLAY_FACTOR=1
+IEA_PROP_FIRM_RULESET=
 ```
 
-Install `deploy/systemd/institutional-ea-public-gateway.service` and enable `institutional-ea-public-gateway.service`. Do not set `IEA_ACCOUNT_ID` or `MT5_COMPANION_TOKEN` in this mode. The router validates account IDs, loopback-only hosts, valid ports and minimum token lengths at startup; unknown account IDs are rejected. The Vercel server uses the common `VPS_ENGINE_API_KEY`, and its verified account ID selects the isolated route.
+A non-demo profile must be provisioned individually and must match the actual MT5 account identity:
 
-## Install after account provisioning
+| Profile | Execution mode | Required checks |
+|---|---|---|
+| `DEMO` | `DEMO` | Broker reports DEMO; live flag remains false |
+| `LIVE` | `REAL` | Broker reports REAL; login and server match protected account env |
+| `PROP` | `PROP` | Explicit prop profile and configured firm rules; account identity must match |
+| `CENT` | `REAL` | Broker-verified cent denomination and factor greater than 1 |
+| `RETAIL` | `RETAIL` | Explicit account identity and live authorization |
 
-1. Confirm the Companion service is already configured for this account, listens only on 127.0.0.1:<MT5_CONTROL_PORT>, and uses the same MT5_COMPANION_TOKEN.
-2. Install deploy/systemd/institutional-ea-public-gateway@.service into /etc/systemd/system/.
-3. Install deploy/nginx/mt5-api.institutionalea.com.conf.example as the Nginx site for mt5-api.institutionalea.com.
-4. Validate Nginx with sudo nginx -t, reload only after it passes, and enable the gateway instance only after the account env file and Companion service are verified.
-5. Permit inbound TCP 80/443 only. Never open ports 8765 or 8766 to the internet.
-6. After DNS resolves to this VPS and the HTTP proxy responds correctly, issue TLS with Certbot for mt5-api.institutionalea.com; then enforce HTTPS.
+Only after the account, EA, risk profile, and broker compatibility have been verified should an operator set `LIVE_TRADING_ENABLED=true` for that account. The dashboard configuration must also request the corresponding execution mode. The engine refuses live start unless both the protected environment and configuration authorize it, the MT5 login/server match, and the EA bridge confirms the account. The EA is explicitly enabled only after those checks; stopping or emergency-stopping the engine sends DISABLE to the EA.
 
-## Safe Nginx hostname migration
+The engine includes separate LIVE, PROP, and RETAIL risk profiles and cent-account denomination detection. A generic PROP profile is not a substitute for a firm's current rulebook: configure and verify that firm's daily loss, overall drawdown, trailing/static drawdown, news, weekend, minimum-day, and lot-size restrictions before enabling a funded or evaluation account. Do not assume that every prop firm allows the same instruments or execution style.
 
-The previous deployment may have an enabled Nginx site named `api.institutionalea.com`. Back it up before changing anything. Do not overwrite it until the new DNS/Vercel ownership has been planned.
+## Companion service
 
-Example commands (adjust the checkout path only if the engine repository is installed elsewhere):
+The account Companion must run without a read-only flag. The supported unit template is `deploy/systemd/institutional-ea-companion@.service`; it loads the account environment and the Companion token file, binds to loopback, and keeps systemd filesystem protections enabled.
 
-```bash
-sudo cp -a /etc/nginx/sites-available/api.institutionalea.com /root/api.institutionalea.com.pre-migration.bak 2>/dev/null || true
-sudo install -m 0644 /opt/institutional-ea/app/engine/deploy/nginx/mt5-api.institutionalea.com.conf.example /etc/nginx/sites-available/mt5-api.institutionalea.com
-sudo ln -sfn /etc/nginx/sites-available/mt5-api.institutionalea.com /etc/nginx/sites-enabled/mt5-api.institutionalea.com
-sudo nginx -t
-```
+The public gateway service remains loopback-only and runs as a separate restricted user. Keep Nginx as the only public HTTPS entry point.
 
-Only after `nginx -t` succeeds, reload Nginx:
+## EA deployment bootstrap
 
-```bash
-sudo systemctl reload nginx
-```
+The protected EA deployment operation uses `MT5_EXECUTABLE_PATH` and `MT5_DATA_DIR` from the account environment; browser-supplied filesystem paths are rejected. On Linux, compilation is attempted with Wine and `xvfb-run` when available. The first EA installation is a bootstrap exception: the bridge cannot authenticate before an EA is attached, so the initial source copy/compile/chart attachment must be performed locally by an operator. Once the EA is connected and the account profile is verified, subsequent deployments can use the authenticated API.
 
-Once `mt5-api.institutionalea.com` resolves to this VPS and HTTP routing works, issue its certificate:
+## Validation before live use
 
-```bash
-sudo certbot --nginx -d mt5-api.institutionalea.com
-sudo nginx -t && sudo systemctl reload nginx
-```
+- Confirm the selected Supabase account belongs to the signed-in user.
+- Confirm the gateway routes the account ID to the correct Companion token/port.
+- Confirm the MT5 bridge handshake matches both `IEA_ACCOUNT_LOGIN` and `IEA_BROKER_SERVER`.
+- Confirm the EA source is reviewed and compiled for the account's profile; do not overwrite an untracked VPS EA source without comparing it.
+- Confirm the broker reports the expected trade mode, currency, margin mode, contract size, volume step, symbol names, and trading permissions.
+- Confirm the correct risk profile and firm-specific restrictions are active.
+- Verify start, pause, resume, stop, emergency-stop, close, and cancellation on a dedicated test account before using funded capital.
+- Keep live authorization false for every account not explicitly provisioned.
 
-After confirming the Vercel project has claimed `api.institutionalea.com` and its DNS record points to Vercel, disable the old VPS Nginx site for that hostname (keep the backup):
+## Secret handling
 
-```bash
-if [ -L /etc/nginx/sites-enabled/api.institutionalea.com ]; then
-  sudo rm /etc/nginx/sites-enabled/api.institutionalea.com
-fi
-sudo nginx -t && sudo systemctl reload nginx
-```
-
-Do not remove or rename the VPS gateway service, Companion service, account environment files, or MT5 terminal data as part of this hostname migration. Do not expose ports 8765 or 8766.
-
-## Central API (Vercel) server environment
-
-Set these as server-side environment variables (Production and Preview only if required):
-
-- SUPABASE_URL=https://<project-ref>.supabase.co
-- SUPABASE_ANON_KEY=<publishable-or-legacy-anon-key>
-- VPS_ENGINE_BASE_URL=https://mt5-api.institutionalea.com
-- VPS_ENGINE_API_KEY=<same secret as VPS_ENGINE_API_KEY in the account env file>
-
-Do not set SUPABASE_SERVICE_ROLE_KEY for this integration. The Vercel function verifies the bearer token with Supabase Auth and queries trading_accounts using the user's own token so RLS applies.
-
-## Read-only endpoints
-
-The gateway allowlist includes /api/status, /api/engine/status, /api/health, /api/health/selfcheck, /api/mt5/snapshot, /api/trades/history, /api/trades/replay, /api/trades/screenshots, /api/alerts, /api/audit, /api/market/candles, /api/chart/drawings, /api/analytics/equity, /api/signals, /api/logs, /api/events, /api/mobile-sync/cloud-bundle, and /api/sync/health.
-
-Every request must include both Authorization: Bearer <VPS_ENGINE_API_KEY> and X-IEA-Account-Id: <configured-account-id>. The gateway replaces the authorization header with the private Companion token when calling localhost. The browser never receives either VPS secret.
-
-## Acceptance tests before using real account data
-
-- Unauthenticated request to https://mt5-api.institutionalea.com/api/status without the VPS key is rejected.
-- Wrong X-IEA-Account-Id is rejected.
-- Every mutation method returns HTTP 405.
-- A request to /api/engine/start returns HTTP 404.
-- ss -lntp shows Companion and gateway bound only to 127.0.0.1.
-- Nginx exposes only 80/443; 8765/8766 remain closed externally.
-- An authenticated owner can read their account data; a second user cannot.
-- SSE reconnect works and returns only sanitized read-only events.
-- No EA/order execution is enabled during integration acceptance.
-
-The gateway alone does not create a trading_accounts row or start MT5. Provision the account through the approved account-provisioning workflow first.
+Never commit Companion tokens, `VPS_ENGINE_API_KEY`, broker passwords, Telegram credentials, Supabase service-role keys, or private signing keys. Keep environment files root-owned and readable only by the required service account/group. Rotate any secret that has been pasted into chat, a ticket, a log, or a repository.

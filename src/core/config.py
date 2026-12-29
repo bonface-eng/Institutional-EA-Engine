@@ -587,8 +587,10 @@ class AppConfig:
                 print(f"[Config] Error parsing ati from settings.json: {e}")
 
         # Environment variable overrides
-        if os.getenv("EXECUTION_MODE"):
-            cfg.execution_mode = ExecutionMode(os.getenv("EXECUTION_MODE"))
+        env_execution_mode = os.getenv("EXECUTION_MODE", "").strip().upper()
+        if env_execution_mode:
+            # LIVE is an operator-facing alias for the engine's REAL mode.
+            cfg.execution_mode = ExecutionMode("REAL" if env_execution_mode == "LIVE" else env_execution_mode)
         if os.getenv("TELEGRAM_BOT_TOKEN"):
             cfg.telegram_bot_token = os.getenv("TELEGRAM_BOT_TOKEN")
         if os.getenv("TELEGRAM_CHAT_ID"):
@@ -603,6 +605,14 @@ class AppConfig:
             cfg.bridge_port = int(os.getenv("BRIDGE_PORT"))
         if os.getenv("LIVE_TRADING_ENABLED"):
             cfg.live_trading_enabled = os.getenv("LIVE_TRADING_ENABLED", "false").lower() in ("true", "1", "yes")
+
+        profile_value = os.getenv("IEA_ACCOUNT_PROFILE", "DEMO").strip().upper()
+        if profile_value == "CENT":
+            profile_value = "LIVE"
+        try:
+            cfg.account_profile = AccountProfile(profile_value)
+        except ValueError:
+            raise ValueError(f"Unsupported IEA_ACCOUNT_PROFILE: {profile_value}")
 
         # [GROUND RULE 3] Demo/paper mode by default. Live trading requires explicit LIVE_TRADING_ENABLED=true
         if cfg.execution_mode in (ExecutionMode.REAL, ExecutionMode.PROP, ExecutionMode.RETAIL) and not cfg.live_trading_enabled:

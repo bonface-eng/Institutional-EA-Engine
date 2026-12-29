@@ -250,25 +250,108 @@ class EngineController:
 
             cfg = self.config_service.get_full_config()
             op_mode = str(cfg.get("operating_mode", "DRY_RUN")).upper()
-            if op_mode in ("LIVE", "REAL") or cfg.get("settings", {}).get("LIVE_TRADING_ENABLED", False):
-                msg = "Safety Lock: Live trading mode is permanently blocked (DEMO ONLY)."
-                return {"success": False, "message": msg, "state": self.engine_state}
+            settings = cfg.get("settings", {})
+            execution_mode = str(settings.get("execution_mode", os.getenv("EXECUTION_MODE", "DEMO"))).upper()
+            live_requested = (
+                execution_mode in {"REAL", "LIVE", "PROP", "RETAIL"}
+                or op_mode in {"LIVE", "REAL", "PROP", "RETAIL"}
+                or settings.get("LIVE_TRADING_ENABLED") is True
+            )
+            account_profile = os.getenv("IEA_ACCOUNT_PROFILE", "DEMO").strip().upper()
+            live_env_enabled = os.getenv("LIVE_TRADING_ENABLED", "").strip().lower() in {"1", "true", "yes"}
 
             snap = self.mt5_sync.get_snapshot()
             if snap.get("connection_status") != "CONNECTED":
                 msg = "MT5 not connected. Click Connect MT5 first."
                 return {"success": False, "message": msg, "state": self.engine_state}
 
-            use_dry_run = (op_mode in ("DRY_RUN", "OBSERVE")) if dry_run is None else dry_run
             acc = snap.get("account", {})
+            use_dry_run = (
+                op_mode in ("DRY_RUN", "OBSERVE") or bool(settings.get("dry_run", False))
+            ) if dry_run is None else bool(dry_run)
 
-            if op_mode in ("DEMO_SCALPING", "DEMO_FAST", "DEMO_MANUAL_ASSIST", "BTCUSD_DEMO_SAMPLE_MODE") and not use_dry_run:
-                if acc.get("account_number") and not acc.get("demo_verified", False):
-                    msg = "Safety Lock: Connected MT5 account is not verified as DEMO. Switch to a DEMO account."
+            if live_requested and not use_dry_run:
+                expected_login = os.getenv("IEA_ACCOUNT_LOGIN", "").strip()
+                expected_server = os.getenv("IEA_BROKER_SERVER", "").strip()
+                actual_login = str(acc.get("account_number", "")).strip()
+                actual_server = str(acc.get("broker_server", "")).strip()
+                actual_trade_mode = str(acc.get("trade_mode", "UNKNOWN")).upper()
+                actual_ea_profile = str(acc.get("profile", "UNKNOWN")).upper()
+                expected_ea_profile = "DEMO" if account_profile == "DEMO" else ("PROP" if account_profile == "PROP" else "LIVE")
+                if not live_env_enabled or settings.get("LIVE_TRADING_ENABLED") is not True:
+                    msg = "Live execution is not authorized in this account's protected VPS environment and configuration."
+                    return {"success": False, "message": msg, "state": self.engine_state}
+                if account_profile not in {"LIVE", "PROP", "CENT", "RETAIL"}:
+                    msg = "IEA_ACCOUNT_PROFILE must explicitly identify LIVE, PROP, CENT, or RETAIL execution."
+                    return {"success": False, "message": msg, "state": self.engine_state}
+                if not expected_login or not expected_server or actual_login != expected_login:
+                    msg = "Connected MT5 login does not match the account-bound VPS authorization."
+                    return {"success": False, "message": msg, "state": self.engine_state}
+                if not actual_server or actual_server.casefold() != expected_server.casefold():
+                    msg = "Connected broker server does not match the account-bound VPS authorization."
+                    return {"success": False, "message": msg, "state": self.engine_state}
+                if actual_ea_profile != expected_ea_profile:
+                    msg = f"MT5 EA input profile mismatch: expected {expected_ea_profile}, received {actual_ea_profile}. Set InpAccountProfile before enabling trading."
+                    return {"success": False, "message": msg, "state": self.engine_state}
+                if account_profile == "LIVE" and actual_trade_mode != "REAL":
+                    msg = "LIVE profile requires a broker-confirmed REAL MT5 account."
+                    return {"success": False, "message": msg, "state": self.engine_state}
+                if account_profile == "PROP":
+                    if not os.getenv("IEA_PROP_FIRM_RULESET", "").strip():
+                        msg = "Prop-firm execution requires an explicit IEA_PROP_FIRM_RULESET."
+                        return {"success": False, "message": msg, "state": self.engine_state}
+                    if actual_trade_mode not in {"DEMO", "REAL", "CONTEST"}:
+                        msg = "PROP profile requires a broker-confirmed DEMO, REAL, or CONTEST account."
+                        return {"success": False, "message": msg, "state": self.engine_state}
+                if account_profile == "RETAIL" and actual_trade_mode != "REAL":
+                    msg = "RETAIL profile requires a broker-confirmed REAL MT5 account."
+                    return {"success": False, "message": msg, "state": self.engine_state}
+                if account_profile == "CENT":
+                    try:
+                        cent_factor = float(os.getenv("IEA_CENT_DISPLAY_FACTOR", "0"))
+                    except ValueError:
+                        cent_factor = 0.0
+                    if not acc.get("is_cent_account") or cent_factor <= 1.0 or actual_trade_mode != "REAL":
+                        msg = "CENT profile requires a broker-verified REAL cent account and an explicit denomination factor."
+                        return {"success": False, "message": msg, "state": self.engine_state}
+                expected_modes = {
+                    "LIVE": {"REAL", "LIVE"},
+                    "CENT": {"REAL", "LIVE"},
+                    "PROP": {"PROP"},
+                    "RETAIL": {"RETAIL"},
+                }
+                if execution_mode not in expected_modes.get(account_profile, set()):
+                    msg = f"Execution mode {execution_mode} does not match provisioned account profile {account_profile}."
+                    return {"success": False, "message": msg, "state": self.engine_state}
+
+            if not live_requested and not use_dry_run:
+                if account_profile != "DEMO" or str(acc.get("profile", "UNKNOWN")).upper() != "DEMO" or (acc.get("account_number") and not acc.get("demo_verified", False)):
+                    msg = "DEMO execution requires a broker-verified DEMO account and IEA_ACCOUNT_PROFILE=DEMO."
                     return {"success": False, "message": msg, "state": self.engine_state}
                 if acc.get("netting_observe_only", False):
                     use_dry_run = True
                     self.events.log("ENGINE", "WARNING", "Netting account detected: forcing OBSERVE/DRY-RUN safety mode.")
+
+            if live_requested and not use_dry_run:
+                bridge = getattr(self.mt5_sync, "bridge", None)
+                if bridge is None or not bridge.is_connected():
+                    msg = "Live execution requires the account-bound MT5 EA bridge to be connected."
+                    return {"success": False, "message": msg, "state": self.engine_state}
+                try:
+                    enable_result = bridge.send_request({"action": "ENABLE"})
+                except Exception as exc:
+                    enable_result = {"status": "ERROR", "message": str(exc)}
+                if not isinstance(enable_result, dict) or enable_result.get("status") != "SUCCESS":
+                    msg = "The account-bound MT5 EA did not confirm live trading authorization."
+                    return {"success": False, "message": msg, "state": self.engine_state}
+                self.events.log("RISK", "WARNING", "Live EA trading explicitly enabled after account identity and VPS authorization checks.")
+
+            def _disable_ea_after_failed_start() -> None:
+                if live_requested and not use_dry_run:
+                    try:
+                        bridge.send_request({"action": "DISABLE"})
+                    except Exception as exc:
+                        self.events.log("RISK", "ERROR", f"Failed to disable EA after engine startup failure: {exc}")
 
             self.events.log("ENGINE", "INFO", "[START_TRACE] Hop 2: Checking for existing active engine instance.")
             existing_pid = self._discover_existing_engine_pid()
@@ -352,6 +435,7 @@ class EngineController:
                     creationflags=CREATE_NO_WINDOW,
                 )
             except Exception as spawn_exc:
+                _disable_ea_after_failed_start()
                 msg = f"Failed to start trading engine process: {spawn_exc}"
                 self.engine_state = "ERROR"
                 self.last_execution_error = msg
@@ -385,6 +469,7 @@ class EngineController:
                         "pid": adopted_pid,
                         "adopted": True,
                     }
+                _disable_ea_after_failed_start()
                 detail = self._recent_engine_errors[-1] if self._recent_engine_errors else f"exit code {rc}"
                 msg = f"Trading engine failed to start ({detail}). Check Event Logs."
                 self.engine_state = "ERROR"
@@ -554,6 +639,12 @@ class EngineController:
         """Gracefully stops the Trading Engine (spawned or adopted) and Bridge Server."""
         with self._lock:
             self._user_requested_stop = True
+            try:
+                bridge = getattr(self.mt5_sync, "bridge", None)
+                if bridge is not None:
+                    bridge.send_request({"action": "DISABLE"})
+            except Exception as exc:
+                self.events.log("RISK", "WARNING", f"Could not confirm EA trading disable during stop: {exc}")
             stop_req_ts = f"STOP_REQUESTED={datetime.now(timezone.utc).isoformat()}\n"
             stop_flags = [sdir / "engine_stop.flag" for sdir in self._state_dirs()]
             for sf in stop_flags:
@@ -643,6 +734,12 @@ class EngineController:
                     s_flag.write_text(ts, encoding="utf-8")
                 except Exception:
                     pass
+            try:
+                bridge = getattr(self.mt5_sync, "bridge", None)
+                if bridge is not None:
+                    bridge.send_request({"action": "DISABLE"})
+            except Exception as exc:
+                self.events.log("RISK", "ERROR", f"Emergency stop could not confirm EA disable: {exc}")
             self.risk_engine.trigger_kill_switch(
                 "Emergency Stop triggered from Companion Control Centre"
             )
@@ -749,11 +846,11 @@ class EngineController:
             "message": msg,
         }
 
-    def modify_position_sl_tp(self, ticket: int, sl: float, tp: float) -> Dict[str, Any]:
+    def modify_position_sl_tp(self, ticket: int, sl: float, tp: float, price: Optional[float] = None) -> Dict[str, Any]:
         if not self.mt5_sync.bridge.is_connected():
             return {"success": False, "message": "MT5 Bridge not connected."}
         res = self.mt5_sync.bridge.modify_order(
-            ticket=int(ticket), sl=float(sl), tp=float(tp)
+            ticket=int(ticket), sl=float(sl), tp=float(tp), price=float(price) if price is not None else None
         )
         ok = isinstance(res, dict) and res.get("status") == "SUCCESS"
         self.repo.record_audit(
@@ -768,7 +865,7 @@ class EngineController:
             "response": res,
         }
 
-    def close_position(self, ticket: int, confirmed: bool = False) -> Dict[str, Any]:
+    def close_position(self, ticket: int, confirmed: bool = False, volume: Optional[float] = None) -> Dict[str, Any]:
         if not confirmed:
             return {
                 "success": False,
@@ -787,7 +884,7 @@ class EngineController:
             )
         if not self.mt5_sync.bridge.is_connected():
             return {"success": False, "message": "MT5 Bridge not connected."}
-        res = self.mt5_sync.bridge.close_order(ticket=int(ticket))
+        res = self.mt5_sync.bridge.close_order(ticket=int(ticket), volume=float(volume) if volume is not None and float(volume) > 0 else None)
         ok = isinstance(res, dict) and res.get("status") == "SUCCESS"
         self.repo.record_audit(
             "operator", "CLOSE_POSITION", "EngineController", f"Closed #{ticket} ok={ok}"
@@ -820,6 +917,34 @@ class EngineController:
             "success": ok,
             "message": (res or {}).get("message", "Cancel dispatched"),
             "response": res,
+        }
+
+    def cancel_all_pending_orders(self, confirmed: bool = False) -> Dict[str, Any]:
+        if not confirmed:
+            return {"success": False, "message": "Explicit confirmation required to cancel all pending orders."}
+        snap = self.mt5_sync.get_snapshot()
+        orders = snap.get("pending_orders", [])
+        if not isinstance(orders, list):
+            return {"success": False, "message": "Pending-order state is unavailable; no cancellation was attempted."}
+        results = []
+        for order in orders:
+            try:
+                ticket = int(order.get("ticket", 0))
+            except (TypeError, ValueError):
+                continue
+            if ticket > 0:
+                results.append(self.cancel_pending_order(ticket=ticket, confirmed=True))
+        failed = sum(1 for result in results if not result.get("success"))
+        self.repo.record_audit(
+            "operator", "CANCEL_ALL_PENDING_ORDERS", "EngineController",
+            f"Cancelled {len(results) - failed} of {len(results)} pending orders; failed={failed}.",
+        )
+        return {
+            "success": failed == 0,
+            "cancelled_count": len(results) - failed,
+            "failed_count": failed,
+            "total_count": len(results),
+            "message": f"Cancelled {len(results) - failed} of {len(results)} pending orders.",
         }
 
     def get_status(self) -> Dict[str, Any]:

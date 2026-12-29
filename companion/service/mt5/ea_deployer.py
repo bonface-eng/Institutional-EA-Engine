@@ -2,9 +2,10 @@
 Production MetaTrader 5 EA Deployment & Verification Pipeline.
 
 Safely deploys PythonBridgeEA.mq5 and its required MQL5 assets (Sounds, Include,
-Libraries, Presets) to a verified DEMO MT5 terminal:
-  1. Programmatically verifies connected MT5 account is DEMO (refuses REAL/UNKNOWN).
-  2. Resolves target MT5 data folder (via explicit path or origin.txt matching).
+Libraries, Presets) to an account whose profile, login, and broker server match
+the protected per-account VPS environment:
+  1. Verifies the account profile, login, broker server, and live authorization.
+  2. Resolves the account-specific MT5 data folder (via protected path or origin.txt).
   3. Creates timestamped backup of any overwritten files before modification.
   4. Copies source assets with SHA-256 verification.
   5. Compiles PythonBridgeEA.mq5 with metaeditor64.exe /compile /log and parses output.
@@ -127,6 +128,51 @@ def parse_metaeditor_log(log_text: str) -> Tuple[bool, int, int, List[str]]:
     return (errors == 0), errors, warnings, lines[-25:]
 
 
+def validate_ea_deployment_account(account: Dict[str, Any], environ: Optional[Dict[str, str]] = None) -> Tuple[bool, str, str]:
+    """Validate the broker identity and explicit per-account execution profile."""
+    env = environ if environ is not None else os.environ
+    profile = str(env.get("IEA_ACCOUNT_PROFILE", "DEMO")).strip().upper()
+    live_enabled = str(env.get("LIVE_TRADING_ENABLED", "false")).strip().lower() in {"1", "true", "yes"}
+    expected_login = str(env.get("IEA_ACCOUNT_LOGIN", "")).strip()
+    expected_server = str(env.get("IEA_BROKER_SERVER", "")).strip()
+    actual_login = str(account.get("account_number", "")).strip()
+    actual_server = str(account.get("broker_server", "")).strip()
+    trade_mode = str(account.get("trade_mode", "UNKNOWN")).strip().upper()
+
+    if profile not in {"DEMO", "LIVE", "PROP", "CENT", "RETAIL"}:
+        return False, f"Unsupported IEA_ACCOUNT_PROFILE={profile}.", profile
+    if not expected_login or not expected_server:
+        return False, "Protected IEA_ACCOUNT_LOGIN and IEA_BROKER_SERVER are required.", profile
+    if actual_login != expected_login or actual_server.casefold() != expected_server.casefold():
+        return False, "Connected MT5 login/server does not match the protected account identity.", profile
+    actual_ea_profile = str(account.get("profile", "UNKNOWN")).strip().upper()
+    expected_ea_profile = "DEMO" if profile == "DEMO" else ("PROP" if profile == "PROP" else "LIVE")
+    if actual_ea_profile != expected_ea_profile:
+        return False, f"MT5 EA InpAccountProfile mismatch: expected {expected_ea_profile}, received {actual_ea_profile}.", profile
+
+    if profile == "DEMO":
+        if live_enabled or trade_mode != "DEMO":
+            return False, "DEMO deployment requires a broker-confirmed DEMO account and LIVE_TRADING_ENABLED=false.", profile
+    else:
+        if not live_enabled:
+            return False, "Non-demo EA deployment requires LIVE_TRADING_ENABLED=true in the protected account environment.", profile
+        if profile in {"LIVE", "CENT", "RETAIL"} and trade_mode != "REAL":
+            return False, f"{profile} deployment requires a broker-confirmed REAL account.", profile
+        if profile == "PROP":
+            if trade_mode not in {"DEMO", "REAL", "CONTEST"}:
+                return False, "PROP deployment requires a broker-confirmed DEMO, REAL, or CONTEST account.", profile
+            if not str(env.get("IEA_PROP_FIRM_RULESET", "")).strip():
+                return False, "PROP deployment requires IEA_PROP_FIRM_RULESET.", profile
+        if profile == "CENT":
+            try:
+                factor = float(env.get("IEA_CENT_DISPLAY_FACTOR", "0"))
+            except (TypeError, ValueError):
+                factor = 0.0
+            if not account.get("is_cent_account") or factor <= 1.0:
+                return False, "CENT deployment requires broker-verified cent denomination and IEA_CENT_DISPLAY_FACTOR > 1.", profile
+    return True, f"Verified {profile} account {actual_login} on {actual_server} (trade mode {trade_mode}).", profile
+
+
 def deploy_ea_pipeline(
     project_root: Path,
     mt5_sync: MT5SyncService,
@@ -136,7 +182,7 @@ def deploy_ea_pipeline(
     compile_ea: bool = True,
 ) -> Dict[str, Any]:
     """
-    Executes the full EA deployment pipeline with DEMO verification, backup,
+    Executes the full EA deployment pipeline with account-profile verification, backup,
     SHA-256 copy verification, MetaEditor compilation, rollback on error, and post-checks.
     """
     steps: List[Dict[str, Any]] = []
@@ -144,32 +190,25 @@ def deploy_ea_pipeline(
     def _record(step: str, ok: bool, detail: str) -> None:
         steps.append({"step": step, "ok": ok, "detail": detail})
 
-    # 1. Programmatic DEMO account verification
+    # 1. Resolve protected account-specific terminal paths and verify identity/profile.
+    executable_path = executable_path or os.getenv("MT5_EXECUTABLE_PATH") or None
+    data_folder = data_folder or os.getenv("MT5_DATA_DIR") or None
+    experts_dir = experts_dir or os.getenv("MT5_EXPERTS_DIR") or None
     snap = mt5_sync.get_snapshot()
     if snap.get("connection_status") != "CONNECTED":
         connected = mt5_sync.connect(terminal_path=executable_path)
         if not connected:
-            connection_error = getattr(mt5_sync, "last_error", None) or "MT5 connection was refused."
-            detail = (
-                "Refused EA deployment: MT5 account is not verified DEMO. "
-                f"{connection_error}"
-            )
-            _record("verify_demo_account", False, detail)
+            detail = getattr(mt5_sync, "last_error", None) or "MT5 connection was refused."
+            _record("verify_account_profile", False, detail)
             return {"success": False, "message": detail, "steps": steps}
         snap = mt5_sync.sync_all(terminal_path=executable_path)
 
     account = snap.get("account") or {}
-    trade_mode = str(account.get("trade_mode", "UNKNOWN")).upper()
-    demo_verified = bool(account.get("demo_verified", False)) and trade_mode == "DEMO"
-    if not demo_verified:
-        detail = f"Refused EA deployment: MT5 account is not verified DEMO (mode={trade_mode}, conn={snap.get('connection_status')})."
-        _record("verify_demo_account", False, detail)
-        return {
-            "success": False,
-            "message": detail,
-            "steps": steps,
-        }
-    _record("verify_demo_account", True, f"Verified DEMO account ({account.get('broker', 'MT5')}, mode=DEMO)")
+    profile_ok, profile_detail, account_profile = validate_ea_deployment_account(account)
+    if not profile_ok:
+        _record("verify_account_profile", False, profile_detail)
+        return {"success": False, "message": profile_detail, "steps": steps}
+    _record("verify_account_profile", True, profile_detail)
 
     # 2. Locate EA source & assets
     mql5_src = project_root / "mql5"
@@ -290,7 +329,15 @@ def deploy_ea_pipeline(
             if compile_log.exists():
                 compile_log.unlink()
 
-            cmd = [str(metaeditor), f'/compile:{dst_mq5}', f'/log:{compile_log}']
+            compile_args = [f'/compile:{dst_mq5}', f'/log:{compile_log}']
+            if os.name == "nt":
+                cmd = [str(metaeditor), *compile_args]
+            else:
+                wine = shutil.which("wine64") or shutil.which("wine")
+                if not wine:
+                    raise RuntimeError("Wine was not found; cannot compile the MT5 EA on this Linux host.")
+                xvfb = shutil.which("xvfb-run")
+                cmd = ([xvfb, "-a"] if xvfb else []) + [wine, str(metaeditor), *compile_args]
             subprocess.run(
                 cmd,
                 timeout=60,
@@ -331,8 +378,10 @@ def deploy_ea_pipeline(
 
         return {
             "success": True,
-            "message": f"PythonBridgeEA v{installed_version} compiled and deployed cleanly to DEMO terminal.",
+            "message": f"PythonBridgeEA v{installed_version} compiled and deployed cleanly to {account_profile} terminal.",
             "ea_version": installed_version,
+            "account_profile": account_profile,
+            "ea_input_profile": "PROFILE_PROP" if account_profile == "PROP" else ("PROFILE_DEMO" if account_profile == "DEMO" else "PROFILE_LIVE"),
             "ex5_path": str(dst_ex5),
             "ex5_size_bytes": dst_ex5.stat().st_size if ex5_ok else 0,
             "backup_dir": str(backup_dir) if backed_up else None,
@@ -342,7 +391,7 @@ def deploy_ea_pipeline(
             "zmq_bridge": zmq_info,
             "chart_attachment": {
                 "automated": False,
-                "note": "MT5 does not expose an external IPC API to attach an EA to a running chart without restarting the terminal. In MT5 Navigator -> Expert Advisors, click Refresh and drag PythonBridgeEA onto a chart (with Algo Trading enabled).",
+                "note": "MT5 does not expose an external IPC API to attach an EA to a running chart without restarting the terminal. In MT5 Navigator -> Expert Advisors, click Refresh and drag PythonBridgeEA onto a chart. Set InpAccountProfile to PROFILE_PROP for PROP, PROFILE_LIVE for LIVE/CENT/RETAIL, or PROFILE_DEMO for DEMO; set InpAllowedAccount to the protected login and leave InpTradingEnabled=false. The Companion enables the EA only after account checks pass.",
             },
             "steps": steps,
         }

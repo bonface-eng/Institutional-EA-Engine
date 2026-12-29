@@ -56,13 +56,11 @@ class ControlServiceContext:
         data_dir: Optional[str | Path] = None,
         host: str = "127.0.0.1",
         port: int = 8765,
-        read_only_monitoring: bool = False,
     ):
         self.project_root = Path(project_root)
         self.data_dir = Path(data_dir) if data_dir else self.project_root
         self.host = host
         self.port = int(port)
-        self.read_only_monitoring = bool(read_only_monitoring)
         self.started_at = time.time()
         self.repo = repo
         self.auth = auth
@@ -80,8 +78,7 @@ class ControlServiceContext:
             current_version=APP_VERSION,
             cache_path=self.data_dir / "state" / "latest-verified-update.json",
         )
-        if not self.read_only_monitoring:
-            self.update_checker.start()
+        self.update_checker.start()
 
     def guardian_snapshot(self) -> Dict[str, Any]:
         """Adds optional guardian metadata to the backward-compatible MT5 snapshot."""
@@ -483,9 +480,6 @@ def create_request_handler(ctx: ControlServiceContext):
                 self._send_json(404, {"error": f"Unknown endpoint: {path}"})
 
         def do_POST(self) -> None:
-            if ctx.read_only_monitoring:
-                self._send_json(405, {"error": "READ_ONLY_MONITORING_ENFORCED"})
-                return
             parsed = urlparse(self.path)
             path = parsed.path
             query = parse_qs(parsed.query)
@@ -540,12 +534,11 @@ def create_request_handler(ctx: ControlServiceContext):
                 ok = snap.get("connection_status") == "CONNECTED"
                 self._send_json(200, {"success": ok, "error": snap.get("last_error"), "snapshot": snap})
             elif path == "/api/mt5/deploy-ea":
+                # Terminal and data-folder paths are sourced only from the
+                # protected per-account environment, never from browser input.
                 res = deploy_ea_pipeline(
                     project_root=ctx.project_root,
                     mt5_sync=ctx.mt5_sync,
-                    executable_path=body.get("executable_path"),
-                    data_folder=body.get("data_folder"),
-                    experts_dir=body.get("experts_dir"),
                     compile_ea=bool(body.get("compile", True)),
                 )
                 self._send_json(200 if res.get("success") else 400, res)
@@ -554,11 +547,13 @@ def create_request_handler(ctx: ControlServiceContext):
                     ticket=int(body["ticket"]),
                     sl=float(body["sl"]),
                     tp=float(body["tp"]),
+                    price=float(body["price"]) if body.get("price") is not None else None,
                 ))
             elif path == "/api/trades/close":
                 self._send_json(200, ctx.engine.close_position(
                     ticket=int(body["ticket"]),
                     confirmed=bool(body.get("confirmed", False)),
+                    volume=float(body["volume"]) if body.get("volume") is not None else None,
                 ))
             elif path == "/api/trades/close-all-bot":
                 self._send_json(200, ctx.engine.close_all_bot_positions(confirmed=bool(body.get("confirmed", False))))
@@ -567,6 +562,8 @@ def create_request_handler(ctx: ControlServiceContext):
                     ticket=int(body["ticket"]),
                     confirmed=bool(body.get("confirmed", False)),
                 ))
+            elif path == "/api/orders/cancel-all":
+                self._send_json(200, ctx.engine.cancel_all_pending_orders(confirmed=bool(body.get("confirmed", False))))
             elif path == "/api/config/preview":
                 self._send_json(200, ctx.config_service.preview_changes(body))
             elif path == "/api/config/apply":
@@ -708,13 +705,13 @@ def create_request_handler(ctx: ControlServiceContext):
                 self._send_json(404, {"error": f"Unknown endpoint: {path}"})
 
         def do_PUT(self) -> None:
-            self._send_json(405, {"error": "READ_ONLY_MONITORING_ENFORCED"} if ctx.read_only_monitoring else {"error": "METHOD_NOT_ALLOWED"})
+            self._send_json(405, {"error": "METHOD_NOT_ALLOWED"})
 
         def do_PATCH(self) -> None:
-            self._send_json(405, {"error": "READ_ONLY_MONITORING_ENFORCED"} if ctx.read_only_monitoring else {"error": "METHOD_NOT_ALLOWED"})
+            self._send_json(405, {"error": "METHOD_NOT_ALLOWED"})
 
         def do_DELETE(self) -> None:
-            self._send_json(405, {"error": "READ_ONLY_MONITORING_ENFORCED"} if ctx.read_only_monitoring else {"error": "METHOD_NOT_ALLOWED"})
+            self._send_json(405, {"error": "METHOD_NOT_ALLOWED"})
 
     return CompanionRequestHandler
 
@@ -728,7 +725,6 @@ def build_control_server(
     mt5_module: Any = None,
     enable_telegram_polling: bool = False,
     data_dir: Optional[str | Path] = None,
-    read_only_monitoring: bool = False,
 ) -> tuple[ThreadingHTTPServer, ControlServiceContext]:
     bind_host = LocalAuthManager.validate_bind_host(host)
     root = Path(project_root)
@@ -776,7 +772,7 @@ def build_control_server(
         telegram_commands=tg_commands,
     )
     ati_instance = None
-    if AdaptiveTradingIntelligence and not read_only_monitoring:
+    if AdaptiveTradingIntelligence:
         try:
             ati_instance = AdaptiveTradingIntelligence(mt5_module=mt5_module)
         except Exception:
@@ -797,7 +793,6 @@ def build_control_server(
         data_dir=writable_root,
         host=bind_host,
         port=int(port),
-        read_only_monitoring=read_only_monitoring,
     )
     handler = create_request_handler(ctx)
     server = ThreadingHTTPServer((bind_host, int(port)), handler)

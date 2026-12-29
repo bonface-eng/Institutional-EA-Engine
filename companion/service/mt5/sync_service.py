@@ -262,17 +262,6 @@ class MT5SyncService:
                         info = mt5.account_info()
                     except Exception:
                         info = None
-                    if info is not None and int(getattr(info, "trade_mode", 0)) != 0:
-                        # Hard DEMO Lock: refuse non-demo (LIVE/CONTEST) accounts
-                        try:
-                            mt5.shutdown()
-                        except Exception:
-                            pass
-                        self.connection_status = "DISCONNECTED"
-                        self.last_error = "DEMO Lock: Non-demo MT5 account refused. Switch to a DEMO account."
-                        self.repo.record_connection_event("MT5_DIRECT", "REFUSED_NON_DEMO", self.last_error)
-                        self.events.log("MT5", "ERROR", self.last_error)
-                        return False
                     self.connection_status = "CONNECTED"
                     self.reconnect_attempts = 0
                     self.last_error = None
@@ -297,15 +286,10 @@ class MT5SyncService:
                             acc_check = self.bridge.get_account()
                         except Exception:
                             acc_check = None
-                        if acc_check is not None and str(getattr(acc_check, "trade_mode", "DEMO")).upper() != "DEMO":
-                            try:
-                                self.bridge.disconnect()
-                            except Exception:
-                                pass
+                        if acc_check is None:
+                            self.last_error = "Bridge connected but did not return a verified account identity."
                             self.connection_status = "DISCONNECTED"
-                            self.last_error = "DEMO Lock: Non-demo MT5 account refused. Switch to a DEMO account."
-                            self.repo.record_connection_event("MT5_BRIDGE", "REFUSED_NON_DEMO", self.last_error)
-                            self.events.log("MT5", "ERROR", self.last_error)
+                            self.bridge.disconnect()
                             return False
                         self.connection_status = "CONNECTED"
                         self.reconnect_attempts = 0
@@ -366,7 +350,8 @@ class MT5SyncService:
                     if ok:
                         info = mt5.account_info()
                         if info is not None:
-                            trade_mode = "DEMO" if int(getattr(info, "trade_mode", 0)) == 0 else "REAL"
+                            trade_mode_code = int(getattr(info, "trade_mode", 0))
+                            trade_mode = "DEMO" if trade_mode_code == 0 else ("CONTEST" if trade_mode_code == 1 else "REAL")
                             margin_mode = int(getattr(info, "margin_mode", 2))
                             broker_name = str(getattr(info, "company", "MetaTrader 5"))
                             acc_obj = AccountInfo(
@@ -379,6 +364,8 @@ class MT5SyncService:
                                 currency=str(info.currency),
                                 leverage=int(info.leverage),
                                 trade_mode=trade_mode,
+                                broker_server=str(getattr(info, "server", "") or ""),
+                                company=str(getattr(info, "company", "") or ""),
                                 margin_mode=margin_mode,
                                 margin_mode_str="NETTING" if margin_mode == 1 else "HEDGING",
                             )
@@ -458,6 +445,12 @@ class MT5SyncService:
                 self.account = {
                     "account_number": acc_obj.account_number,
                     "broker": getattr(acc_obj, "broker", broker_name),
+                    "broker_server": str(getattr(acc_obj, "broker_server", "") or ""),
+                    "company": str(getattr(acc_obj, "company", "") or ""),
+                    "account_type": str(getattr(acc_obj, "account_type", "STANDARD") or "STANDARD"),
+                    "is_cent_account": bool(getattr(acc_obj, "is_cent_account", False)),
+                    "denomination_factor": float(getattr(acc_obj, "denomination_factor", 1.0) or 1.0),
+                    "profile": str(getattr(acc_obj, "profile", "DEMO") or "DEMO"),
                     "currency": acc_obj.currency,
                     "balance": acc_bal,
                     "equity": acc_eq,
@@ -486,15 +479,10 @@ class MT5SyncService:
                         pass
                 if not demo_verified:
                     masked_acc = f"***{str(acc_obj.account_number)[-4:]}" if acc_obj.account_number else "N/A"
-                    self.repo.record_error(
-                        category="RISK",
-                        severity="CRITICAL",
-                        component="MT5SyncService",
-                        message=f"Connected account {masked_acc} is {acc_obj.trade_mode}, not DEMO. Order submission locked.",
-                        trading_affected=True,
-                        entries_blocked=True,
-                        recommended_recovery="Switch MT5 terminal to a verified DEMO account.",
-                        user_action_required=True,
+                    self.events.log(
+                        "MT5",
+                        "INFO",
+                        f"Connected account {masked_acc} is {acc_obj.trade_mode}; trading authorization will be checked by the account-scoped engine gate.",
                     )
 
             # Symbol discovery & live quotes (all 3 mapped broker .m symbols with freshness guards)

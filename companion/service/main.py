@@ -78,18 +78,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--project-root",
         default=os.environ.get("MT5_PROJECT_ROOT", str(PROJECT_ROOT)),
-        help="Path to read-only project/resources root containing config/ and mql5/",
+        help="Path to project/resources root containing config/ and mql5/",
     )
     parser.add_argument(
         "--data-dir",
         default=os.environ.get("MT5_DATA_DIR", ""),
         help="Path to writable application data directory for db, state, logs, and screenshots",
-    )
-    parser.add_argument(
-        "--read-only-monitoring",
-        action="store_true",
-        default=os.environ.get("IEA_READ_ONLY_MONITORING", "").strip().lower() in {"1", "true", "yes"},
-        help="Keep MT5 monitoring sync active; disable Telegram polling and all Companion API mutations",
     )
     parser.add_argument(
         "--token",
@@ -119,8 +113,7 @@ def main(argv: list[str] | None = None) -> int:
         port=args.port,
         token=args.token or None,
         data_dir=resolved_data_dir,
-        enable_telegram_polling=not args.read_only_monitoring,
-        read_only_monitoring=args.read_only_monitoring,
+        enable_telegram_polling=True,
     )
     ctx.events.log("CONTROL_SERVICE", "INFO", f"Institutional EA Control Service listening on http://{args.host}:{args.port}")
     logger.info("Control Service bound and listening on http://%s:%s", args.host, args.port)
@@ -163,13 +156,10 @@ def main(argv: list[str] | None = None) -> int:
                 ctx.events.log("MT5", "WARNING", f"Background sync error: {exc}")
                 stop_event.wait(5.0)
 
-    # Monitoring is read-only, not disconnected: keep the same background MT5
-    # synchronization loop active in both modes. Mutation rejection is enforced
-    # independently by the API context; Telegram polling remains disabled above.
+    # Keep account synchronization active while the authenticated API exposes
+    # the supported operational controls.
     sync_thread = threading.Thread(target=_sync_loop, daemon=True, name="mt5-sync-loop")
     sync_thread.start()
-    if args.read_only_monitoring:
-        logger.info("READ-ONLY MONITORING MODE: MT5 auto-connect/sync enabled; Telegram polling disabled; API mutations rejected")
 
     try:
         server.serve_forever(poll_interval=0.5)
