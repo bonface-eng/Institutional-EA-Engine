@@ -231,7 +231,7 @@ def test_config_service_demo_lock_and_rollback(tmp_path: Path):
     assert cfg_svc.get_full_config()["settings"].get("magic_number") != 200202
 
 
-def test_mt5_sync_service_demo_check_and_reconciliation(tmp_path: Path):
+def test_mt5_sync_service_allows_live_monitoring_and_reconciliation(tmp_path: Path):
     repo = CompanionRepository(tmp_path / "db.sqlite")
     events = EventBus()
 
@@ -241,8 +241,8 @@ def test_mt5_sync_service_demo_check_and_reconciliation(tmp_path: Path):
     assert sync_live.connect() is True
     snap_live = sync_live.sync_all()
     assert snap_live["account"]["demo_verified"] is False
-    active_errors = repo.get_errors(status="ACTIVE")
-    assert any("DEMO" in e["message"] or "Non-DEMO" in e["message"] for e in active_errors)
+    assert snap_live["connection_status"] == "CONNECTED"
+    assert sync_live.connection_status == "CONNECTED"
 
     # 2. Demo account connects & reconciles BOT / MANUAL / OTHER_EA positions
     demo_mt5 = _FakeMT5(trade_mode=_FakeMT5.ACCOUNT_TRADE_MODE_DEMO, margin_mode=_FakeMT5.ACCOUNT_MARGIN_MODE_NETTING)
