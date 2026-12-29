@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 
 from src.core.config import AppConfig
-from src.core.contracts import AccountProfile
+from src.core.contracts import AccountProfile, ExecutionMode
 
 
 CONFIG_DIR = Path(__file__).resolve().parents[1] / "config"
@@ -23,3 +23,18 @@ def test_account_profile_environment_selects_correct_risk_profile(monkeypatch, p
     monkeypatch.setenv("IEA_ACCOUNT_PROFILE", profile)
     cfg = AppConfig.load_from_dir(CONFIG_DIR)
     assert cfg.account_profile == expected
+
+@pytest.mark.parametrize(
+    ("mode", "expected"),
+    [
+        ("DEMO", ExecutionMode.DEMO),
+        ("REAL", ExecutionMode.REAL),
+        ("LIVE", ExecutionMode.REAL),
+        ("PROP", ExecutionMode.PROP),
+        ("RETAIL", ExecutionMode.RETAIL),
+    ],
+)
+def test_execution_mode_environment_is_normalized(mode, expected, monkeypatch):
+    monkeypatch.setenv("EXECUTION_MODE", mode)
+    cfg = AppConfig.load_from_dir(CONFIG_DIR)
+    assert cfg.execution_mode == expected
