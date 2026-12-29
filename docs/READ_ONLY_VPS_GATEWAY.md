@@ -10,7 +10,7 @@ DNS for `mt5-api.institutionalea.com` must resolve to the Contabo VPS public IP.
 
 ## Scope and safety
 
-This gateway exposes only approved GET endpoints from one authenticated Companion instance. It does not expose the Companion port, accepts no POST/PUT/PATCH/DELETE requests, and is bound to loopback. Do not start the trading engine or MT5 as part of this gateway installation. Keep execution in DEMO with live trading disabled, and do not attach the current unreviewed EA.
+This gateway exposes only approved GET endpoints from the selected account's authenticated Companion instance. It does not expose Companion ports, accepts no POST/PUT/PATCH/DELETE requests, and is bound to loopback. Do not start the trading engine or MT5 as part of this gateway installation. Keep execution in DEMO with live trading disabled, and do not attach the current unreviewed EA.
 
 The gateway supports legacy single-account mode and a multi-account router. In multi-account mode, one public gateway binds to 127.0.0.1:8766 and routes each verified `X-IEA-Account-Id` to exactly one Companion loopback host/port/token from the protected `IEA_ACCOUNT_ROUTES_JSON` map. Each account still has its own MT5 terminal, Wine prefix, Companion process, bridge and engine identity. The Vercel API rejects users with zero active accounts and requires an explicit accountId when more than one active account is owned. Provision real `trading_accounts` rows through the approved account-provisioning workflow; never fabricate account records.
 
