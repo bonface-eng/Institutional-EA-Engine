@@ -55,6 +55,53 @@ def is_loopback(host: str) -> bool:
     return host.strip().lower() in {"127.0.0.1", "localhost", "::1"}
 
 
+def load_account_routes(raw: str) -> dict[str, dict[str, object]]:
+    """Parse the protected gateway account map without accepting public upstreams."""
+    if not raw:
+        return {}
+    try:
+        parsed = json.loads(raw)
+    except (TypeError, json.JSONDecodeError) as exc:
+        raise ValueError("IEA_ACCOUNT_ROUTES_JSON must be valid JSON") from exc
+    if not isinstance(parsed, dict) or not parsed:
+        raise ValueError("IEA_ACCOUNT_ROUTES_JSON must be a non-empty object")
+
+    routes: dict[str, dict[str, object]] = {}
+    for account_id, route in parsed.items():
+        if not isinstance(account_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", account_id):
+            raise ValueError("Invalid account ID in IEA_ACCOUNT_ROUTES_JSON")
+        if not isinstance(route, dict):
+            raise ValueError("Each account route must be an object")
+        host = str(route.get("host", "127.0.0.1")).strip()
+        token = str(route.get("token", ""))
+        try:
+            port = int(route.get("port", 0))
+        except (TypeError, ValueError) as exc:
+            raise ValueError("Invalid Companion port in account route") from exc
+        if not is_loopback(host):
+            raise ValueError("Account Companion hosts must be loopback-only")
+        if not 1 <= port <= 65535:
+            raise ValueError("Invalid Companion port in account route")
+        if len(token) < 32:
+            raise ValueError("Each account Companion token must contain at least 32 characters")
+        routes[account_id] = {"companion_host": host, "companion_port": port, "companion_token": token}
+    return routes
+
+
+def resolve_account_route(config: dict, account_id: str) -> dict[str, object] | None:
+    """Resolve exactly one account to its private Companion socket."""
+    routes = config.get("account_routes") or {}
+    if routes:
+        return routes.get(account_id)
+    if account_id != config.get("account_id"):
+        return None
+    return {
+        "companion_host": config["companion_host"],
+        "companion_port": config["companion_port"],
+        "companion_token": config["companion_token"],
+    }
+
+
 def validate_query(path: str, raw_query: str) -> str | None:
     parsed = parse_qs(raw_query, keep_blank_values=False, strict_parsing=False)
     allowed = QUERY_KEYS.get(path, set())
@@ -148,7 +195,8 @@ class ReadOnlyGatewayHandler(BaseHTTPRequestHandler):
             return
 
         requested_account = self.headers.get("X-IEA-Account-Id", "").strip()
-        if not constant_time_equal(requested_account, cfg["account_id"]):
+        account_route = resolve_account_route(cfg, requested_account)
+        if not account_route:
             self.send_json(403, {"error": "ACCOUNT_ROUTE_MISMATCH"})
             return
 
@@ -159,12 +207,12 @@ class ReadOnlyGatewayHandler(BaseHTTPRequestHandler):
 
         upstream_path = path + (("?" + query) if query else "")
         headers = {
-            "Authorization": "Bearer " + cfg["companion_token"],
+            "Authorization": "Bearer " + str(account_route["companion_token"]),
             "Accept": "text/event-stream" if path == "/api/events" else "application/json",
             "Cache-Control": "no-store",
         }
         connection = http.client.HTTPConnection(
-            cfg["companion_host"], cfg["companion_port"], timeout=90 if path == "/api/events" else 12
+            str(account_route["companion_host"]), int(account_route["companion_port"]), timeout=90 if path == "/api/events" else 12
         )
         try:
             connection.request("GET", upstream_path, headers=headers)
@@ -242,23 +290,31 @@ def main() -> int:
     api_key = os.environ.get("VPS_ENGINE_API_KEY", "")
     companion_token = os.environ.get("MT5_COMPANION_TOKEN", "")
     account_id = os.environ.get("IEA_ACCOUNT_ID", "").strip()
+    account_routes = load_account_routes(os.environ.get("IEA_ACCOUNT_ROUTES_JSON", ""))
 
     if not is_loopback(bind_host) or not is_loopback(companion_host):
         raise SystemExit("Refusing non-loopback gateway or Companion binding.")
     if not (1 <= bind_port <= 65535 and 1 <= companion_port <= 65535):
         raise SystemExit("Invalid gateway or Companion port.")
-    if len(api_key) < 32 or len(companion_token) < 32 or not account_id:
-        raise SystemExit("VPS_ENGINE_API_KEY, MT5_COMPANION_TOKEN (32+ chars), and IEA_ACCOUNT_ID are required.")
+    if len(api_key) < 32:
+        raise SystemExit("VPS_ENGINE_API_KEY must contain at least 32 characters.")
+    if account_routes:
+        if account_id or companion_token:
+            raise SystemExit("Use either IEA_ACCOUNT_ROUTES_JSON or the legacy single-account variables, not both.")
+    elif len(companion_token) < 32 or not account_id:
+        raise SystemExit("Single-account mode requires MT5_COMPANION_TOKEN (32+ chars) and IEA_ACCOUNT_ID.")
 
     server = ReadOnlyGatewayServer((bind_host, bind_port), ReadOnlyGatewayHandler)
     server.gateway_config = {
         "api_key": api_key,
         "companion_token": companion_token,
         "account_id": account_id,
+        "account_routes": account_routes,
         "companion_host": companion_host,
         "companion_port": companion_port,
     }
-    print(f"Read-only VPS gateway listening on {bind_host}:{bind_port} for one configured account.")
+    account_count = len(account_routes) if account_routes else 1
+    print(f"Read-only VPS gateway listening on {bind_host}:{bind_port} for {account_count} configured account route(s).")
     try:
         server.serve_forever(poll_interval=0.5)
     except KeyboardInterrupt:
