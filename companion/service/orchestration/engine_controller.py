@@ -825,11 +825,11 @@ class EngineController:
             "message": msg,
         }
 
-    def modify_position_sl_tp(self, ticket: int, sl: float, tp: float) -> Dict[str, Any]:
+    def modify_position_sl_tp(self, ticket: int, sl: float, tp: float, price: Optional[float] = None) -> Dict[str, Any]:
         if not self.mt5_sync.bridge.is_connected():
             return {"success": False, "message": "MT5 Bridge not connected."}
         res = self.mt5_sync.bridge.modify_order(
-            ticket=int(ticket), sl=float(sl), tp=float(tp)
+            ticket=int(ticket), sl=float(sl), tp=float(tp), price=float(price) if price is not None else None
         )
         ok = isinstance(res, dict) and res.get("status") == "SUCCESS"
         self.repo.record_audit(
@@ -896,6 +896,34 @@ class EngineController:
             "success": ok,
             "message": (res or {}).get("message", "Cancel dispatched"),
             "response": res,
+        }
+
+    def cancel_all_pending_orders(self, confirmed: bool = False) -> Dict[str, Any]:
+        if not confirmed:
+            return {"success": False, "message": "Explicit confirmation required to cancel all pending orders."}
+        snap = self.mt5_sync.get_snapshot()
+        orders = snap.get("pending_orders", [])
+        if not isinstance(orders, list):
+            return {"success": False, "message": "Pending-order state is unavailable; no cancellation was attempted."}
+        results = []
+        for order in orders:
+            try:
+                ticket = int(order.get("ticket", 0))
+            except (TypeError, ValueError):
+                continue
+            if ticket > 0:
+                results.append(self.cancel_pending_order(ticket=ticket, confirmed=True))
+        failed = sum(1 for result in results if not result.get("success"))
+        self.repo.record_audit(
+            "operator", "CANCEL_ALL_PENDING_ORDERS", "EngineController",
+            f"Cancelled {len(results) - failed} of {len(results)} pending orders; failed={failed}.",
+        )
+        return {
+            "success": failed == 0,
+            "cancelled_count": len(results) - failed,
+            "failed_count": failed,
+            "total_count": len(results),
+            "message": f"Cancelled {len(results) - failed} of {len(results)} pending orders.",
         }
 
     def get_status(self) -> Dict[str, Any]:
