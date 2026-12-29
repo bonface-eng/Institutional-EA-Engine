@@ -1,5 +1,5 @@
 [Unit]
-Description=Institutional EA multi-account authenticated read-only VPS gateway
+Description=Institutional EA multi-account authenticated account-control VPS gateway
 Wants=network-online.target
 After=network-online.target
 
