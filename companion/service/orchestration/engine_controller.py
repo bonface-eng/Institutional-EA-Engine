@@ -314,14 +314,14 @@ class EngineController:
                     if not acc.get("is_cent_account") or cent_factor <= 1.0 or actual_trade_mode != "REAL":
                         msg = "CENT profile requires a broker-verified REAL cent account and an explicit denomination factor."
                         return {"success": False, "message": msg, "state": self.engine_state}
-                if execution_mode == "PROP" and account_profile != "PROP":
-                    msg = "PROP execution mode does not match this account's provisioned profile."
-                    return {"success": False, "message": msg, "state": self.engine_state}
-                if execution_mode == "RETAIL" and account_profile != "RETAIL":
-                    msg = "RETAIL execution mode does not match this account's provisioned profile."
-                    return {"success": False, "message": msg, "state": self.engine_state}
-                if execution_mode in {"REAL", "LIVE"} and account_profile not in {"LIVE", "CENT"}:
-                    msg = "REAL execution mode requires a LIVE or CENT account profile."
+                expected_modes = {
+                    "LIVE": {"REAL", "LIVE"},
+                    "CENT": {"REAL", "LIVE"},
+                    "PROP": {"PROP"},
+                    "RETAIL": {"RETAIL"},
+                }
+                if execution_mode not in expected_modes.get(account_profile, set()):
+                    msg = f"Execution mode {execution_mode} does not match provisioned account profile {account_profile}."
                     return {"success": False, "message": msg, "state": self.engine_state}
 
             if not live_requested and not use_dry_run:
