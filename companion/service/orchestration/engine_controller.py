@@ -844,7 +844,7 @@ class EngineController:
             "response": res,
         }
 
-    def close_position(self, ticket: int, confirmed: bool = False) -> Dict[str, Any]:
+    def close_position(self, ticket: int, confirmed: bool = False, volume: Optional[float] = None) -> Dict[str, Any]:
         if not confirmed:
             return {
                 "success": False,
@@ -863,7 +863,7 @@ class EngineController:
             )
         if not self.mt5_sync.bridge.is_connected():
             return {"success": False, "message": "MT5 Bridge not connected."}
-        res = self.mt5_sync.bridge.close_order(ticket=int(ticket))
+        res = self.mt5_sync.bridge.close_order(ticket=int(ticket), volume=float(volume) if volume is not None and float(volume) > 0 else None)
         ok = isinstance(res, dict) and res.get("status") == "SUCCESS"
         self.repo.record_audit(
             "operator", "CLOSE_POSITION", "EngineController", f"Closed #{ticket} ok={ok}"
