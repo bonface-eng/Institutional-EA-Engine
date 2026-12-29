@@ -1,0 +1,29 @@
+[Unit]
+Description=Institutional EA authenticated account control service (%i)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=iea-%i
+Group=iea-%i
+WorkingDirectory=/opt/institutional-ea/app/engine
+EnvironmentFile=/etc/institutional-ea/companion-%i.env
+Environment=IEA_READ_ONLY_MONITORING=0
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/opt/institutional-ea/accounts/%i/venv/bin/python -m companion.service.main --host ${MT5_CONTROL_HOST} --port ${MT5_CONTROL_PORT} --project-root /opt/institutional-ea/app/engine --data-dir /var/lib/institutional-ea/%i
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+ReadWritePaths=/var/lib/institutional-ea/%i
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+[Install]
+WantedBy=multi-user.target
