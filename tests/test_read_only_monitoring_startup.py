@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import companion.service.main as service_main
 
 
-def test_read_only_monitoring_starts_sync_thread_and_disables_telegram(monkeypatch, tmp_path):
+def test_operational_startup_starts_sync_thread_and_enables_telegram(monkeypatch, tmp_path):
     started_threads = []
     build_kwargs = {}
 
@@ -45,7 +45,6 @@ def test_read_only_monitoring_starts_sync_thread_and_disables_telegram(monkeypat
         host="127.0.0.1",
         port=8765,
         token="",
-        read_only_monitoring=True,
     )
 
     def fake_build_control_server(**kwargs):
@@ -64,5 +63,5 @@ def test_read_only_monitoring_starts_sync_thread_and_disables_telegram(monkeypat
     assert len(sync_threads) == 1
     assert sync_threads[0].started is True
     assert sync_threads[0].daemon is True
-    assert build_kwargs["read_only_monitoring"] is True
-    assert build_kwargs["enable_telegram_polling"] is False
+    assert "read_only_monitoring" not in build_kwargs
+    assert build_kwargs["enable_telegram_polling"] is True
