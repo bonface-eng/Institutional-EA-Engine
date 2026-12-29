@@ -145,6 +145,10 @@ def validate_ea_deployment_account(account: Dict[str, Any], environ: Optional[Di
         return False, "Protected IEA_ACCOUNT_LOGIN and IEA_BROKER_SERVER are required.", profile
     if actual_login != expected_login or actual_server.casefold() != expected_server.casefold():
         return False, "Connected MT5 login/server does not match the protected account identity.", profile
+    actual_ea_profile = str(account.get("profile", "UNKNOWN")).strip().upper()
+    expected_ea_profile = "DEMO" if profile == "DEMO" else ("PROP" if profile == "PROP" else "LIVE")
+    if actual_ea_profile != expected_ea_profile:
+        return False, f"MT5 EA InpAccountProfile mismatch: expected {expected_ea_profile}, received {actual_ea_profile}.", profile
 
     if profile == "DEMO":
         if live_enabled or trade_mode != "DEMO":
