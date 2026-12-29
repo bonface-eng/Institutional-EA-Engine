@@ -81,8 +81,6 @@ class ConfigurationService:
         env_live_enabled = os.getenv("LIVE_TRADING_ENABLED", "").strip().lower() in {"1", "true", "yes"}
         if env_execution_mode:
             settings["execution_mode"] = env_execution_mode
-        if os.getenv("LIVE_TRADING_ENABLED") is not None:
-            settings["LIVE_TRADING_ENABLED"] = env_live_enabled
         operating_mode = settings.get("operating_mode", "DRY_RUN" if settings.get("dry_run") else "DEMO_SCALPING")
         return {
             "operating_mode": operating_mode,
@@ -90,7 +88,7 @@ class ConfigurationService:
             "risk": risk,
             "strategy": strategy,
             "instruments": instruments,
-            "live_trading_locked": not env_live_enabled,
+            "live_trading_locked": not (env_live_enabled and settings.get("LIVE_TRADING_ENABLED") is True),
             "execution_profile": os.getenv("IEA_ACCOUNT_PROFILE", "DEMO").strip().upper(),
         }
 
@@ -178,10 +176,7 @@ class ConfigurationService:
         # Default to DEMO, while honoring only the protected account-level VPS
         # authorization when a LIVE/PROP/RETAIL profile has been provisioned.
         proposed["settings"].setdefault("execution_mode", os.getenv("EXECUTION_MODE", "DEMO"))
-        proposed["settings"].setdefault(
-            "LIVE_TRADING_ENABLED",
-            os.getenv("LIVE_TRADING_ENABLED", "false").strip().lower() in {"1", "true", "yes"},
-        )
+        proposed["settings"].setdefault("LIVE_TRADING_ENABLED", False)
 
         errors = self.validate_bundle(proposed)
         changed_keys: List[str] = []
