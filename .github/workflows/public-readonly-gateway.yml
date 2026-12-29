@@ -1,4 +1,4 @@
-name: Public Read-only Gateway Tests
+name: Authenticated Account Control Gateway Tests
 
 on:
   pull_request:
