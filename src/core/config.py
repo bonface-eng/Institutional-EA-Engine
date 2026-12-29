@@ -604,6 +604,14 @@ class AppConfig:
         if os.getenv("LIVE_TRADING_ENABLED"):
             cfg.live_trading_enabled = os.getenv("LIVE_TRADING_ENABLED", "false").lower() in ("true", "1", "yes")
 
+        profile_value = os.getenv("IEA_ACCOUNT_PROFILE", "DEMO").strip().upper()
+        if profile_value == "CENT":
+            profile_value = "LIVE"
+        try:
+            cfg.account_profile = AccountProfile(profile_value)
+        except ValueError:
+            raise ValueError(f"Unsupported IEA_ACCOUNT_PROFILE: {profile_value}")
+
         # [GROUND RULE 3] Demo/paper mode by default. Live trading requires explicit LIVE_TRADING_ENABLED=true
         if cfg.execution_mode in (ExecutionMode.REAL, ExecutionMode.PROP, ExecutionMode.RETAIL) and not cfg.live_trading_enabled:
             print("[SECURITY] LIVE_TRADING_ENABLED is not set to true. Falling back safely to DEMO mode [GROUND RULE 3].")
