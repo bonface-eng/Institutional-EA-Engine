@@ -713,6 +713,12 @@ class EngineController:
                     s_flag.write_text(ts, encoding="utf-8")
                 except Exception:
                     pass
+            try:
+                bridge = getattr(self.mt5_sync, "bridge", None)
+                if bridge is not None:
+                    bridge.send_request({"action": "DISABLE"})
+            except Exception as exc:
+                self.events.log("RISK", "ERROR", f"Emergency stop could not confirm EA disable: {exc}")
             self.risk_engine.trigger_kill_switch(
                 "Emergency Stop triggered from Companion Control Centre"
             )
