@@ -277,6 +277,13 @@ def test_live_and_prop_configuration_requires_account_scoped_vps_authorization(t
     assert preview["proposed"]["settings"]["execution_mode"] == "REAL"
     assert preview["proposed"]["settings"]["LIVE_TRADING_ENABLED"] is True
 
+    monkeypatch.setenv("EXECUTION_MODE", "DEMO")
+    mismatched_profile = cfg_svc.preview_changes({
+        "settings": {"execution_mode": "DEMO", "LIVE_TRADING_ENABLED": True}
+    })
+    assert mismatched_profile["valid"] is False
+    assert any("requires REAL execution mode" in error for error in mismatched_profile["errors"])
+
     monkeypatch.setenv("EXECUTION_MODE", "PROP")
     monkeypatch.setenv("IEA_ACCOUNT_PROFILE", "PROP")
     monkeypatch.delenv("IEA_PROP_FIRM_RULESET", raising=False)
