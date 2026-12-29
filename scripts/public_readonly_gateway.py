@@ -18,6 +18,19 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 ALLOWED_PATHS = {
     "/api/status",
     "/api/engine/status",
+    "/api/config",
+    "/api/config/history",
+    "/api/operations",
+    "/api/errors",
+    "/api/risk/decisions",
+    "/api/alerts/settings",
+    "/api/btcusd/status",
+    "/api/ati/status",
+    "/api/ati/audits",
+    "/api/ati/candidates",
+    "/api/ati/execution",
+    "/api/ati/reports/daily",
+    "/api/ati/reports/weekly",
     "/api/health",
     "/api/health/selfcheck",
     "/api/mt5/snapshot",
@@ -76,6 +89,7 @@ def parse_mutation_body(raw: bytes, content_type: str, content_length: str) -> d
 
 
 QUERY_KEYS = {
+    "/api/errors": {"status"},
     "/api/logs": {"limit", "severity", "instrument", "component", "ticket", "correlation_id"},
     "/api/trades/replay": {"ticket", "tf"},
     "/api/trades/screenshots": {"ticket"},
