@@ -18,6 +18,26 @@ class PublicReadOnlyGatewayTests(unittest.TestCase):
         self.assertNotIn("/api/engine/start", MODULE.ALLOWED_PATHS)
         self.assertNotIn("/api/trade/order", MODULE.ALLOWED_PATHS)
 
+    def test_account_scoped_control_routes_are_explicitly_allowlisted(self):
+        self.assertIn("/api/engine/start", MODULE.MUTATION_PATHS)
+        self.assertIn("/api/engine/emergency-stop", MODULE.MUTATION_PATHS)
+        self.assertIn("/api/trades/close", MODULE.MUTATION_PATHS)
+        self.assertNotIn("/api/engine/exec", MODULE.MUTATION_PATHS)
+        self.assertNotIn("/api/trade/order", MODULE.MUTATION_PATHS)
+
+    def test_mutation_body_is_bounded_json_and_rejects_filesystem_paths(self):
+        import json
+        body = json.dumps({"confirmed": True}).encode("utf-8")
+        self.assertEqual(
+            MODULE.parse_mutation_body(body, "application/json", str(len(body))),
+            {"confirmed": True},
+        )
+        self.assertIsNone(MODULE.parse_mutation_body(body, "text/plain", str(len(body))))
+        unsafe = json.dumps({"terminal_path": "/tmp/other-terminal.exe"}).encode("utf-8")
+        self.assertIsNone(MODULE.parse_mutation_body(unsafe, "application/json", str(len(unsafe))))
+        self.assertIsNone(MODULE.parse_mutation_body(body, "application/json", str(len(body) + 1)))
+        self.assertIsNone(MODULE.parse_mutation_body(b"x" * (MODULE.MAX_MUTATION_BODY_BYTES + 1), "application/json", str(MODULE.MAX_MUTATION_BODY_BYTES + 1)))
+
     def test_gateway_requires_loopback(self):
         self.assertTrue(MODULE.is_loopback("127.0.0.1"))
         self.assertTrue(MODULE.is_loopback("localhost"))
