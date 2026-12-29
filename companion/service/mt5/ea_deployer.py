@@ -4,7 +4,8 @@ Production MetaTrader 5 EA Deployment & Verification Pipeline.
 Safely deploys PythonBridgeEA.mq5 and its required MQL5 assets (Sounds, Include,
 Libraries, Presets) to an account whose profile, login, and broker server match
 the protected per-account VPS environment:
-  2. Resolves target MT5 data folder (via explicit path or origin.txt matching).
+  1. Verifies the account profile, login, broker server, and live authorization.
+  2. Resolves the account-specific MT5 data folder (via protected path or origin.txt).
   3. Creates timestamped backup of any overwritten files before modification.
   4. Copies source assets with SHA-256 verification.
   5. Compiles PythonBridgeEA.mq5 with metaeditor64.exe /compile /log and parses output.
@@ -177,7 +178,7 @@ def deploy_ea_pipeline(
     compile_ea: bool = True,
 ) -> Dict[str, Any]:
     """
-    Executes the full EA deployment pipeline with DEMO verification, backup,
+    Executes the full EA deployment pipeline with account-profile verification, backup,
     SHA-256 copy verification, MetaEditor compilation, rollback on error, and post-checks.
     """
     steps: List[Dict[str, Any]] = []
