@@ -8,6 +8,7 @@ and identifies settings requiring an engine restart.
 from __future__ import annotations
 import copy
 import json
+import os
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
