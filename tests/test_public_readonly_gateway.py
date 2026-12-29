@@ -22,6 +22,8 @@ class PublicReadOnlyGatewayTests(unittest.TestCase):
         self.assertIn("/api/engine/start", MODULE.MUTATION_PATHS)
         self.assertIn("/api/engine/emergency-stop", MODULE.MUTATION_PATHS)
         self.assertIn("/api/trades/close", MODULE.MUTATION_PATHS)
+        self.assertIn("/api/mt5/deploy-ea", MODULE.MUTATION_PATHS)
+        self.assertIn("/api/orders/cancel-all", MODULE.MUTATION_PATHS)
         self.assertNotIn("/api/engine/exec", MODULE.MUTATION_PATHS)
         self.assertNotIn("/api/trade/order", MODULE.MUTATION_PATHS)
 
