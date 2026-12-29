@@ -113,6 +113,12 @@ class ConfigurationService:
         if env_live_enabled:
             if env_profile not in {"LIVE", "PROP", "CENT", "RETAIL"}:
                 errors.append("IEA_ACCOUNT_PROFILE must be LIVE, PROP, CENT, or RETAIL for live execution.")
+            if env_profile in {"LIVE", "CENT"} and exec_mode not in {"REAL", "LIVE"}:
+                errors.append(f"{env_profile} account profile requires REAL execution mode.")
+            if env_profile == "PROP" and exec_mode != "PROP":
+                errors.append("PROP account profile requires PROP execution mode.")
+            if env_profile == "RETAIL" and exec_mode != "RETAIL":
+                errors.append("RETAIL account profile requires RETAIL execution mode.")
             if env_profile == "PROP" and not os.getenv("IEA_PROP_FIRM_RULESET", "").strip():
                 errors.append("IEA_PROP_FIRM_RULESET is required for prop-firm execution.")
             if env_profile == "CENT":
