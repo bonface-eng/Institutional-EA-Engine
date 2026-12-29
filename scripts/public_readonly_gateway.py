@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""Authenticated, allowlisted, read-only HTTP gateway to one Companion instance.
+"""Authenticated, allowlisted account-control gateway to isolated Companion instances.
 
-This process is intended to bind to 127.0.0.1 behind Nginx. It never exposes
-the Companion port, never accepts mutations, and binds each instance to one
-Supabase trading-account ID.
+This process binds to 127.0.0.1 behind Nginx, never exposes Companion ports,
+and binds each request to one Supabase trading-account ID.
 """
 from __future__ import annotations
 
@@ -197,9 +196,9 @@ def validate_query(path: str, raw_query: str) -> str | None:
     return urlencode(clean)
 
 
-class ReadOnlyGatewayHandler(BaseHTTPRequestHandler):
+class AccountControlGatewayHandler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
-    server_version = "IEA-ReadOnly-Gateway"
+    server_version = "IEA-Account-Control-Gateway"
     sys_version = ""
 
     def log_message(self, _format: str, *_args: object) -> None:
@@ -263,7 +262,6 @@ class ReadOnlyGatewayHandler(BaseHTTPRequestHandler):
                 self.send_header("Cache-Control", "no-cache, no-transform")
                 self.send_header("Connection", "keep-alive")
                 self.send_header("X-Accel-Buffering", "no")
-                self.send_header("X-Read-Only-Mode", "enforced")
                 self.end_headers()
                 while True:
                     chunk = upstream.read(4096)
@@ -281,7 +279,6 @@ class ReadOnlyGatewayHandler(BaseHTTPRequestHandler):
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
-            self.send_header("X-Read-Only-Mode", "enforced")
             self.end_headers()
             self.wfile.write(body)
         except (OSError, http.client.HTTPException, BrokenPipeError, ConnectionResetError):
@@ -380,7 +377,7 @@ class ReadOnlyGatewayHandler(BaseHTTPRequestHandler):
         self._deny_mutation()
 
 
-class ReadOnlyGatewayServer(ThreadingHTTPServer):
+class AccountControlGatewayServer(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = True
 
@@ -407,7 +404,7 @@ def main() -> int:
     elif len(companion_token) < 32 or not account_id:
         raise SystemExit("Single-account mode requires MT5_COMPANION_TOKEN (32+ chars) and IEA_ACCOUNT_ID.")
 
-    server = ReadOnlyGatewayServer((bind_host, bind_port), ReadOnlyGatewayHandler)
+    server = AccountControlGatewayServer((bind_host, bind_port), AccountControlGatewayHandler)
     server.gateway_config = {
         "api_key": api_key,
         "companion_token": companion_token,
