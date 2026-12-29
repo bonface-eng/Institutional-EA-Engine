@@ -6,6 +6,7 @@ def _account(**overrides):
         "account_number": 12345678,
         "broker_server": "Broker-Live-01",
         "trade_mode": "REAL",
+        "profile": "LIVE",
         "is_cent_account": False,
         "denomination_factor": 1.0,
     }
@@ -41,7 +42,7 @@ def test_live_profile_requires_real_account_and_exact_identity():
 
 
 def test_prop_profile_requires_live_authorization_and_firm_ruleset():
-    account = _account(trade_mode="CONTEST")
+    account = _account(trade_mode="CONTEST", profile="PROP")
     ok, _, profile = validate_ea_deployment_account(account, _env("PROP", IEA_PROP_FIRM_RULESET="PROP_GENERIC"))
     assert ok is True
     assert profile == "PROP"
@@ -56,7 +57,7 @@ def test_prop_profile_requires_live_authorization_and_firm_ruleset():
 
 
 def test_cent_profile_requires_real_cent_account_and_explicit_factor():
-    account = _account(is_cent_account=True, denomination_factor=100.0)
+    account = _account(is_cent_account=True, denomination_factor=100.0, profile="LIVE")
     ok, _, profile = validate_ea_deployment_account(account, _env("CENT", IEA_CENT_DISPLAY_FACTOR="100"))
     assert ok is True
     assert profile == "CENT"
@@ -71,7 +72,7 @@ def test_cent_profile_requires_real_cent_account_and_explicit_factor():
 
 
 def test_demo_profile_is_still_safe_default():
-    account = _account(trade_mode="DEMO")
+    account = _account(trade_mode="DEMO", profile="DEMO")
     env = _env("DEMO", LIVE_TRADING_ENABLED="false")
     ok, _, profile = validate_ea_deployment_account(account, env)
     assert ok is True
