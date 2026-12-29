@@ -320,6 +320,20 @@ class EngineController:
                     use_dry_run = True
                     self.events.log("ENGINE", "WARNING", "Netting account detected: forcing OBSERVE/DRY-RUN safety mode.")
 
+            if live_requested and not use_dry_run:
+                bridge = getattr(self.mt5_sync, "bridge", None)
+                if bridge is None or not bridge.is_connected():
+                    msg = "Live execution requires the account-bound MT5 EA bridge to be connected."
+                    return {"success": False, "message": msg, "state": self.engine_state}
+                try:
+                    enable_result = bridge.send_request({"action": "ENABLE"})
+                except Exception as exc:
+                    enable_result = {"status": "ERROR", "message": str(exc)}
+                if not isinstance(enable_result, dict) or enable_result.get("status") != "SUCCESS":
+                    msg = "The account-bound MT5 EA did not confirm live trading authorization."
+                    return {"success": False, "message": msg, "state": self.engine_state}
+                self.events.log("RISK", "WARNING", "Live EA trading explicitly enabled after account identity and VPS authorization checks.")
+
             self.events.log("ENGINE", "INFO", "[START_TRACE] Hop 2: Checking for existing active engine instance.")
             existing_pid = self._discover_existing_engine_pid()
             if existing_pid is not None:
@@ -604,6 +618,12 @@ class EngineController:
         """Gracefully stops the Trading Engine (spawned or adopted) and Bridge Server."""
         with self._lock:
             self._user_requested_stop = True
+            try:
+                bridge = getattr(self.mt5_sync, "bridge", None)
+                if bridge is not None:
+                    bridge.send_request({"action": "DISABLE"})
+            except Exception as exc:
+                self.events.log("RISK", "WARNING", f"Could not confirm EA trading disable during stop: {exc}")
             stop_req_ts = f"STOP_REQUESTED={datetime.now(timezone.utc).isoformat()}\n"
             stop_flags = [sdir / "engine_stop.flag" for sdir in self._state_dirs()]
             for sf in stop_flags:
