@@ -259,6 +259,50 @@ def test_mt5_sync_service_demo_check_and_reconciliation(tmp_path: Path):
     assert 1001 in rep["unprotected_bot_tickets"]
 
 
+def test_live_and_prop_configuration_requires_account_scoped_vps_authorization(tmp_path: Path, monkeypatch):
+    cfg_dir = _copy_config_dir(tmp_path)
+    repo = CompanionRepository(tmp_path / "live-config.db")
+    cfg_svc = ConfigurationService(cfg_dir, repo)
+
+    monkeypatch.setenv("LIVE_TRADING_ENABLED", "true")
+    monkeypatch.setenv("EXECUTION_MODE", "REAL")
+    monkeypatch.setenv("IEA_ACCOUNT_PROFILE", "LIVE")
+    monkeypatch.setenv("IEA_ACCOUNT_LOGIN", "999001")
+    monkeypatch.setenv("IEA_BROKER_SERVER", "Example-Live")
+
+    preview = cfg_svc.preview_changes({
+        "settings": {"execution_mode": "REAL", "LIVE_TRADING_ENABLED": True}
+    })
+    assert preview["valid"] is True
+    assert preview["proposed"]["settings"]["execution_mode"] == "REAL"
+    assert preview["proposed"]["settings"]["LIVE_TRADING_ENABLED"] is True
+
+    monkeypatch.setenv("EXECUTION_MODE", "PROP")
+    monkeypatch.setenv("IEA_ACCOUNT_PROFILE", "PROP")
+    monkeypatch.delenv("IEA_PROP_FIRM_RULESET", raising=False)
+    prop_without_rules = cfg_svc.preview_changes({
+        "settings": {"execution_mode": "PROP", "LIVE_TRADING_ENABLED": True}
+    })
+    assert prop_without_rules["valid"] is False
+    assert any("IEA_PROP_FIRM_RULESET" in error for error in prop_without_rules["errors"])
+
+    monkeypatch.setenv("IEA_PROP_FIRM_RULESET", "FTMO-2-STEP")
+    prop_with_rules = cfg_svc.preview_changes({
+        "settings": {"execution_mode": "PROP", "LIVE_TRADING_ENABLED": True}
+    })
+    assert prop_with_rules["valid"] is True
+
+
+def test_mt5_sync_can_connect_real_account_for_monitoring(tmp_path: Path):
+    fake_real_mt5 = _FakeMT5(trade_mode=2)
+    repo = CompanionRepository(tmp_path / "real-monitor.db")
+    events = EventBus()
+    sync = MT5SyncService(repo, events, mt5_module=fake_real_mt5, bridge_client=_no_bridge())
+    assert sync.connect() is True
+    assert sync.connection_status == "CONNECTED"
+    assert fake_real_mt5.initialized is True
+
+
 def test_engine_controller_stop_flag_and_pause_resume(tmp_path: Path):
     cfg_dir = _copy_config_dir(tmp_path)
     repo = CompanionRepository(tmp_path / "db.sqlite")
