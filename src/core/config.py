@@ -587,8 +587,10 @@ class AppConfig:
                 print(f"[Config] Error parsing ati from settings.json: {e}")
 
         # Environment variable overrides
-        if os.getenv("EXECUTION_MODE"):
-            cfg.execution_mode = ExecutionMode(os.getenv("EXECUTION_MODE"))
+        env_execution_mode = os.getenv("EXECUTION_MODE", "").strip().upper()
+        if env_execution_mode:
+            # LIVE is an operator-facing alias for the engine's REAL mode.
+            cfg.execution_mode = ExecutionMode("REAL" if env_execution_mode == "LIVE" else env_execution_mode)
         if os.getenv("TELEGRAM_BOT_TOKEN"):
             cfg.telegram_bot_token = os.getenv("TELEGRAM_BOT_TOKEN")
         if os.getenv("TELEGRAM_CHAT_ID"):
