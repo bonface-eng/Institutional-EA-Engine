@@ -554,6 +554,7 @@ def create_request_handler(ctx: ControlServiceContext):
                     ticket=int(body["ticket"]),
                     sl=float(body["sl"]),
                     tp=float(body["tp"]),
+                    price=float(body["price"]) if body.get("price") is not None else None,
                 ))
             elif path == "/api/trades/close":
                 self._send_json(200, ctx.engine.close_position(
@@ -567,6 +568,8 @@ def create_request_handler(ctx: ControlServiceContext):
                     ticket=int(body["ticket"]),
                     confirmed=bool(body.get("confirmed", False)),
                 ))
+            elif path == "/api/orders/cancel-all":
+                self._send_json(200, ctx.engine.cancel_all_pending_orders(confirmed=bool(body.get("confirmed", False))))
             elif path == "/api/config/preview":
                 self._send_json(200, ctx.config_service.preview_changes(body))
             elif path == "/api/config/apply":
