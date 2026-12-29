@@ -1,0 +1,32 @@
+name: Public Read-only Gateway Tests
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "scripts/public_readonly_gateway.py"
+      - "tests/test_public_readonly_gateway.py"
+      - ".github/workflows/public-readonly-gateway.yml"
+  push:
+    branches: [main]
+    paths:
+      - "scripts/public_readonly_gateway.py"
+      - "tests/test_public_readonly_gateway.py"
+      - ".github/workflows/public-readonly-gateway.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  gateway-safety:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Compile read-only gateway
+        run: python -m py_compile scripts/public_readonly_gateway.py
+      - name: Run gateway isolation tests
+        run: python tests/test_public_readonly_gateway.py
