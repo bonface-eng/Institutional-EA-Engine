@@ -4,9 +4,9 @@
 
 - Public frontend: `https://www.institutionalea.com`
 - Central application API (Vercel): `https://api.institutionalea.com`
-- Contabo VPS read-only MT5 gateway: `https://mt5-api.institutionalea.com` (VPS `213.199.46.25`)
+- Contabo VPS authenticated account-control gateway: `https://mt5-api.institutionalea.com` (VPS `213.199.46.25`)
 
-This repository's current Ubuntu/Python read-only gateway is exposed only through the `mt5-api.institutionalea.com` Nginx virtual host. The central API is hosted by Vercel and calls this gateway server-to-server. Do not configure the VPS Nginx site or VPS DNS to claim `api.institutionalea.com`. The browser must never call the VPS gateway directly.
+This repository's current Ubuntu/Python account-control gateway is exposed only through the `mt5-api.institutionalea.com` Nginx virtual host. The central API is hosted by Vercel and calls this gateway server-to-server. Do not configure the VPS Nginx site or VPS DNS to claim `api.institutionalea.com`. The browser must never call the VPS gateway directly.
 
 For the authoritative deployment steps, follow [`docs/READ_ONLY_VPS_GATEWAY.md`](docs/READ_ONLY_VPS_GATEWAY.md). Older Windows/NSSM gateway notes elsewhere in this README are historical and do not describe the current Contabo Ubuntu deployment.
 
