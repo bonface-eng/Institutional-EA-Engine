@@ -8,6 +8,7 @@ Type=simple
 User=iea-%i
 Group=iea-%i
 WorkingDirectory=/opt/institutional-ea/app/engine
+EnvironmentFile=/etc/institutional-ea/accounts/%i.env
 EnvironmentFile=/etc/institutional-ea/companion-%i.env
 Environment=IEA_READ_ONLY_MONITORING=0
 Environment=PYTHONUNBUFFERED=1
