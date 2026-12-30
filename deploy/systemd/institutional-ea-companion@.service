@@ -11,6 +11,9 @@ WorkingDirectory=/opt/institutional-ea/app/engine
 EnvironmentFile=/etc/institutional-ea/accounts/%i.env
 EnvironmentFile=/etc/institutional-ea/companion-%i.env
 Environment=PYTHONUNBUFFERED=1
+Environment=IEA_BRIDGE_ONLY=true
+Environment=HOME=/var/lib/institutional-ea/%i/home
+Environment=WINEPREFIX=/var/lib/institutional-ea/%i/wine
 ExecStart=/opt/institutional-ea/accounts/%i/venv/bin/python -m companion.service.main --host ${MT5_CONTROL_HOST} --port ${MT5_CONTROL_PORT} --project-root /opt/institutional-ea/app/engine --data-dir /var/lib/institutional-ea/%i
 Restart=on-failure
 RestartSec=5
