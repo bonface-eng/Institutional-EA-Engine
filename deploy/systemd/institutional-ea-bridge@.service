@@ -7,14 +7,14 @@ After=network-online.target
 Type=simple
 User=iea-%i
 Group=iea-%i
-WorkingDirectory=/opt/institutional-ea/accounts/%i/app
+WorkingDirectory=/opt/institutional-ea/app/engine
 EnvironmentFile=/etc/institutional-ea/accounts/%i.env
 Environment=PYTHONUNBUFFERED=1
 Environment=HOME=/var/lib/institutional-ea/%i/home
 Environment=XDG_DATA_HOME=/var/lib/institutional-ea/%i/data
 Environment=XDG_STATE_HOME=/var/lib/institutional-ea/%i/state
 Environment=XDG_CACHE_HOME=/var/lib/institutional-ea/%i/cache
-ExecStart=/opt/institutional-ea/accounts/%i/venv/bin/python scripts/run_bridge_server.py
+ExecStart=/opt/institutional-ea/accounts/%i/venv/bin/python /opt/institutional-ea/app/engine/scripts/run_bridge_server.py
 Restart=on-failure
 RestartSec=5
 TimeoutStopSec=20
