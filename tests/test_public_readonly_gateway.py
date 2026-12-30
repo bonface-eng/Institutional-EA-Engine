@@ -22,6 +22,15 @@ class PublicReadOnlyGatewayTests(unittest.TestCase):
         self.assertFalse(hasattr(MODULE, "MUTATION_PATHS"))
         self.assertFalse(hasattr(MODULE, "parse_mutation_body"))
 
+    def test_all_non_get_http_methods_are_rejected(self):
+        handler = object.__new__(MODULE.AccountControlGatewayHandler)
+        responses = []
+        handler.send_json = lambda status, payload: responses.append((status, payload))
+        for method_name in ("do_POST", "do_PUT", "do_PATCH", "do_DELETE", "do_OPTIONS", "do_HEAD"):
+            responses.clear()
+            getattr(handler, method_name)()
+            self.assertEqual(responses, [(405, {"error": "METHOD_NOT_ALLOWED"})], method_name)
+
     def test_gateway_requires_loopback(self):
         self.assertTrue(MODULE.is_loopback("127.0.0.1"))
         self.assertTrue(MODULE.is_loopback("localhost"))
