@@ -67,7 +67,8 @@ def test_linux_process_detection_recognizes_wine_terminal(tmp_path: Path, monkey
     cmdline = proc_root / "2468" / "cmdline"
     cmdline.parent.mkdir(parents=True)
     cmdline.write_bytes(b"/usr/bin/wine\x00/var/lib/institutional-ea/demo/terminal/terminal64.exe\x00")
-    monkeypatch.setattr(os, "scandir", lambda _path: __import__("os").scandir(proc_root))
+    real_scandir = os.scandir
+    monkeypatch.setattr(os, "scandir", lambda _path: real_scandir(proc_root))
     monkeypatch.delenv("MT5_EXECUTABLE_PATH", raising=False)
 
     service = MT5SyncService(_Repo(), _Events())
