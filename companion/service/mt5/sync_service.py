@@ -119,8 +119,13 @@ class MT5SyncService:
             return None
 
     def detect_terminal(self) -> Dict[str, Any]:
-        """Detects whether MetaTrader 5 is installed and whether terminal64.exe is running."""
-        installed_paths = [p for p in COMMON_MT5_PATHS if Path(p).exists()]
+        """Detect the configured MT5 terminal on Windows or under Wine on Linux."""
+        configured_path = os.environ.get("MT5_EXECUTABLE_PATH", "").strip()
+        installed_paths = []
+        for candidate in ([configured_path] if configured_path else []) + COMMON_MT5_PATHS:
+            if candidate and Path(candidate).is_file() and candidate not in installed_paths:
+                installed_paths.append(candidate)
+
         running = False
         if os.name == "nt":
             try:
@@ -133,10 +138,31 @@ class MT5SyncService:
                 running = "terminal64.exe" in out.lower()
             except Exception:
                 running = False
+        else:
+            # Wine exposes Windows executable arguments in /proc/<pid>/cmdline.
+            # Avoid shell parsing and match only terminal64.exe, not MetaEditor/tester.
+            expected = configured_path.replace("\\", "/").lower() if configured_path else ""
+            try:
+                for entry in os.scandir("/proc"):
+                    if not entry.name.isdigit():
+                        continue
+                    try:
+                        raw = Path(entry.path, "cmdline").read_bytes()
+                        args = raw.replace(b"\\x00", b" ").decode("utf-8", errors="ignore").lower()
+                    except (OSError, PermissionError):
+                        continue
+                    if "terminal64.exe" in args and (not expected or expected in args or Path(configured_path).name.lower() in args):
+                        running = True
+                        break
+            except OSError:
+                running = False
+
         return {
             "installed": len(installed_paths) > 0,
             "installed_paths": installed_paths,
             "running": running,
+            "runtime": "wine" if os.name != "nt" else "native",
+            "wine_prefix_configured": bool(os.environ.get("WINEPREFIX", "").strip()) if os.name != "nt" else False,
         }
 
     def _init_mt5(self, mt5: Any, terminal_path: Optional[str] = None, timeout_ms: int = 5000) -> Tuple[bool, Optional[str]]:
@@ -272,11 +298,15 @@ class MT5SyncService:
                 if err:
                     self.last_error = err
 
-            # 2. Fallback to BridgeClient only if explicitly injected or bridge IPC port 5556 is already listening
+            # 2. On Ubuntu/Wine, always use the account-isolated MQL5 bridge.
+            # The bridge is the supported Linux transport; the Windows-only
+            # MetaTrader5 Python package is not installed in the Linux venv.
+            bridge_only = os.environ.get("IEA_BRIDGE_ONLY", "").strip().lower() in {"1", "true", "yes"}
             should_try_bridge = self._bridge_explicit
-            if not should_try_bridge and self._mt5_override is None:
-                zmq = self.check_zmq_bridge()
-                should_try_bridge = bool(zmq.get("port_5556"))
+            if self._mt5_override is None:
+                should_try_bridge = should_try_bridge or os.name != "nt" or bridge_only
+            if should_try_bridge:
+                self.check_zmq_bridge()
 
             if should_try_bridge:
                 try:
