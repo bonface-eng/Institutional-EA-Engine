@@ -196,6 +196,16 @@ class AccountControlGatewayHandler(BaseHTTPRequestHandler):
         parsed = urlsplit(self.path)
         path = parsed.path
 
+        # Liveness endpoint intentionally bypasses account/API authentication and
+        # returns no account, credential, or upstream details. Keep it safe for
+        # load balancers and local service supervisors.
+        if path in ("/healthz", "/health"):
+            self.send_json(200, {
+                "status": "ok",
+                "service": "institutional-ea-public-gateway",
+            })
+            return
+
         if path not in ALLOWED_PATHS:
             self.send_json(404, {"error": "NOT_FOUND"})
             return
