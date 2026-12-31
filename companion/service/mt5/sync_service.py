@@ -46,6 +46,7 @@ class MT5SyncService:
         events: EventBus,
         bridge_host: str = "127.0.0.1",
         bridge_port: int = 5555,
+        bridge_ipc_port: int = 5556,
         bot_magic: int = 100101,
         mt5_module: Any = None,
         bridge_client: Optional[BridgeClient] = None,
@@ -54,6 +55,7 @@ class MT5SyncService:
         self.events = events
         self.bridge_host = bridge_host
         self.bridge_port = bridge_port
+        self.bridge_ipc_port = int(bridge_ipc_port)
         self.bot_magic = int(bot_magic)
         self._mt5_override = mt5_module
         self._bridge_explicit = bridge_client is not None
@@ -73,6 +75,8 @@ class MT5SyncService:
         self.zmq_status: Dict[str, Any] = {
             "port_5555": False,
             "port_5556": False,
+            "ea_port": self.bridge_port,
+            "ipc_port": self.bridge_ipc_port,
             "connected": False,
             "checked_at": None,
         }
@@ -207,7 +211,7 @@ class MT5SyncService:
         return False, "MT5 initialize() returned False (terminal may not be running or IPC disabled)"
 
     def check_zmq_bridge(self) -> Dict[str, Any]:
-        """Probes local TCP bridge ports 5555 (MQL5 EA) and 5556 (IPC switchboard)."""
+        """Probe this account runtime’s configured EA and IPC ports."""
         def _probe(port: int) -> bool:
             s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
             s.settimeout(0.35)
@@ -222,10 +226,12 @@ class MT5SyncService:
                     pass
 
         p5555 = _probe(self.bridge_port)
-        p5556 = _probe(5556)
+        p5556 = _probe(self.bridge_ipc_port)
         self.zmq_status = {
             "port_5555": p5555,
             "port_5556": p5556,
+            "ea_port": self.bridge_port,
+            "ipc_port": self.bridge_ipc_port,
             "connected": bool(p5555 or self.bridge.is_connected()),
             "checked_at": datetime.now(timezone.utc).isoformat(),
         }
