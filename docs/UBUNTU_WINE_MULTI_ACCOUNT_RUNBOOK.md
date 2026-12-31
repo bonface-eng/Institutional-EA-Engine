@@ -12,6 +12,16 @@ Use a supported Ubuntu LTS release, dedicated non-login service users, a pinned 
 
 Keep broker credentials inside the account's protected Wine terminal profile or secret store. Do not place passwords in Supabase metadata, environment files committed to Git, command-line arguments, or logs. Never expose the bridge ports to the internet.
 
+## Install systemd templates
+
+From the engine checkout on the VPS, run:
+
+```bash
+sudo bash deploy/scripts/install-systemd-templates.sh
+```
+
+The installer validates and installs the five service templates, then reloads systemd. It deliberately does not enable or start account instances: those must not start until the account-specific Linux user, private Wine prefix, MT5 terminal, application checkout, virtual environment, and protected environment file have all been provisioned and validated.
+
 ## Account provisioning
 1. Create a unique internal account slug and Linux user iea-<slug>.
 2. Provision /opt/institutional-ea/accounts/<slug>/app as a dedicated deployment checkout and a virtual environment under that account directory.
