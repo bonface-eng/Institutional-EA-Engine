@@ -9,6 +9,18 @@ SPEC.loader.exec_module(MODULE)
 
 
 class PublicReadOnlyGatewayTests(unittest.TestCase):
+    def test_gateway_health_endpoints_are_public_and_non_sensitive(self):
+        for path in ("/healthz", "/health"):
+            handler = object.__new__(MODULE.AccountControlGatewayHandler)
+            handler.path = path
+            responses = []
+            handler.send_json = lambda status, payload: responses.append((status, payload))
+            handler.do_GET()
+            self.assertEqual(responses, [(200, {
+                "status": "ok",
+                "service": "institutional-ea-public-gateway",
+            })])
+
     def test_only_allowlisted_get_paths_are_available(self):
         self.assertIn("/api/status", MODULE.ALLOWED_PATHS)
         self.assertIn("/api/health/selfcheck", MODULE.ALLOWED_PATHS)
