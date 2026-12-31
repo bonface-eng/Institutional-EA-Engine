@@ -739,8 +739,9 @@ def build_control_server(
     mt5_sync = MT5SyncService(
         repo=repo,
         events=events,
-        bridge_host=str(settings.get("bridge_host", "127.0.0.1")),
-        bridge_port=int(settings.get("bridge_port", 5555)),
+        bridge_host=str(os.environ.get("BRIDGE_HOST") or settings.get("bridge_host", "127.0.0.1")),
+        bridge_port=int(os.environ.get("BRIDGE_PORT") or settings.get("bridge_port", 5555)),
+        bridge_ipc_port=int(os.environ.get("BRIDGE_IPC_PORT") or settings.get("bridge_ipc_port", 5556)),
         bot_magic=int(settings.get("magic_number", 100101)),
         mt5_module=mt5_module,
     )
